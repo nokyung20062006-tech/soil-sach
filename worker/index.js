@@ -4,7 +4,9 @@ import { attachSession } from './lib/session.js';
 import authRoutes from './routes/auth.js';
 import accountRoutes from './routes/account.js';
 import booksRoutes from './routes/books.js';
+import buybacksRoutes from './routes/buybacks.js';
 import ordersRoutes from './routes/orders.js';
+import reviewsRoutes from './routes/reviews.js';
 import { mediaRoutes, uploadsRoutes } from './routes/media.js';
 
 const app = new Hono();
@@ -29,7 +31,9 @@ app.route('/api/account', accountRoutes);
 app.route('/api/uploads', uploadsRoutes);
 app.route('/api/media', mediaRoutes);
 app.route('/api/books', booksRoutes);
+app.route('/api/buybacks', buybacksRoutes);
 app.route('/api/orders', ordersRoutes);
+app.route('/api/reviews', reviewsRoutes);
 
 app.notFound((c) => jsonError(c, 404, 'Không tìm thấy đường dẫn API.'));
 

@@ -5,6 +5,7 @@ import authRoutes from './routes/auth.js';
 import accountRoutes from './routes/account.js';
 import booksRoutes from './routes/books.js';
 import buybacksRoutes from './routes/buybacks.js';
+import communityRoutes from './routes/community.js';
 import ordersRoutes from './routes/orders.js';
 import reviewsRoutes from './routes/reviews.js';
 import { mediaRoutes, uploadsRoutes } from './routes/media.js';
@@ -32,6 +33,7 @@ app.route('/api/uploads', uploadsRoutes);
 app.route('/api/media', mediaRoutes);
 app.route('/api/books', booksRoutes);
 app.route('/api/buybacks', buybacksRoutes);
+app.route('/api/community', communityRoutes);
 app.route('/api/orders', ordersRoutes);
 app.route('/api/reviews', reviewsRoutes);
 

@@ -8,7 +8,7 @@ import { bookBySku, useBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { CATEGORIES } from '../lib/constants.js';
 import { formatDate, formatMoney } from '../lib/format.js';
-import { ORDER_STEPS, isValidPhone, ordersForUser } from '../lib/orders.js';
+import { fetchMyOrders, isValidPhone, orderStatusLabel } from '../lib/orders.js';
 import { BuybackRequests } from './SellBack.jsx';
 import { PostComposer, TypeTag } from '../components/Community.jsx';
 import { commentsOf, deletePost, postsByAuthor, useCommunity } from '../lib/community.js';
@@ -246,11 +246,29 @@ function Points() {
 // Đơn hàng của tôi
 function Orders() {
   const { user } = useAuth();
-  const orders = ordersForUser(user.id);
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    fetchMyOrders()
+      .then((list) => { if (active) setOrders(list); })
+      .catch((err) => { if (active) setError(err?.message || 'Không thể tải danh sách đơn hàng.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user.id]);
+
   return (
     <>
       <h2>Đơn hàng của tôi</h2>
-      {orders.length === 0 ? (
+      {loading ? (
+        <p className="muted">Đang tải danh sách đơn hàng...</p>
+      ) : error ? (
+        <p className="field__error" role="alert">{error}</p>
+      ) : orders.length === 0 ? (
         <div className="empty" style={{ padding: '24px 0' }}>
           <p className="muted">Bạn chưa có đơn hàng nào.</p>
           <Link className="btn btn--primary" to="/tat-ca-sach">Khám phá sách</Link>
@@ -266,7 +284,7 @@ function Orders() {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div className="price">{formatMoney(o.total)}</div>
-                <div className="small ok-text">{o.paymentConfirmed ? ORDER_STEPS[o.status].name : 'Đang chờ thanh toán'}</div>
+                <div className="small ok-text">{orderStatusLabel(o)}</div>
                 <Link className="small" to={`/theo-doi-don-hang?ma=${o.code}`}>Xem chi tiết</Link>
               </div>
             </li>

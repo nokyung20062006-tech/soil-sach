@@ -1,15 +1,15 @@
 # Tiến độ dự án Soil Sách (Cloudflare Workers)
 
 - **Spec chuẩn:** [01-cloudflare-workers-architecture.md](specs/01-cloudflare-workers-architecture.md)
-- **Trạng thái hiện tại:** Đã hoàn tất đặc tả kiến trúc & chia 9 vertical slice (`T01`–`T09`); đang chờ người dùng chốt các điểm mở mục §10 trước khi triển khai `T01`.
+- **Trạng thái hiện tại:** Spec 01 & 9 vertical slice (`T01`–`T09`) đã được user duyệt (production `ALLOW_DEMO_TOOLS="false"`, chỉ Google OAuth 2.0 + `ADMIN_EMAILS`, giữ QR minh họa lưu đơn thật D1); sẵn sàng triển khai `T01`.
 
 ## Bảng theo dõi Tickets (`T01`–`T09` — Vertical Slices)
 
 | ID | Tiêu đề | Nhánh con | Phụ thuộc | Trạng thái | Cổng phát hành | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [T01](tickets/T01.md) | Nền tảng Worker, `shared/`, Dev Windows & Test cơ sở | `feat/t01-worker-foundation` | Chốt §10 Spec 01 | `Chưa bắt đầu` | Chưa kiểm | Gồm `rules.test.js`, `health.test.js` |
+| [T01](tickets/T01.md) | Nền tảng Worker, `shared/`, Dev Windows & Test cơ sở | `feat/t01-worker-foundation` | — | `Chưa bắt đầu` | Chưa kiểm | Gồm `rules.test.js`, `health.test.js` |
 | [T02](tickets/T02.md) | D1 Schema, Migrations & Seed dữ liệu | `feat/t02-d1-schema-seed` | `T01` | `Chưa bắt đầu` | Chưa kiểm | 15 bảng + `d1-schema.test.js` |
-| [T03](tickets/T03.md) | Auth, OAuth 2.0 & Tài khoản (Fullstack) | `feat/t03-auth-oauth` | `T02` | `Chưa bắt đầu` | Chưa kiểm | Backend + SPA + `auth.test.js` |
+| [T03](tickets/T03.md) | Auth Google OAuth 2.0 & Tài khoản (Fullstack) | `feat/t03-auth-oauth` | `T02` | `Chưa bắt đầu` | Chưa kiểm | Google OAuth + `ADMIN_EMAILS` + `auth.test.js` |
 | [T04](tickets/T04.md) | R2 Media & Sách (Fullstack) | `feat/t04-r2-media-books` | `T03` | `Chưa bắt đầu` | Chưa kiểm | Backend + SPA + `media-books.test.js` |
 | [T05](tickets/T05.md) | Đơn hàng nguyên tử & Checkout (Fullstack) | `feat/t05-orders-checkout` | `T04` | `Chưa bắt đầu` | Chưa kiểm | Backend + SPA + `orders.test.js` |
 | [T06](tickets/T06.md) | Thu mua sách & Đánh giá sách (Fullstack) | `feat/t06-buyback-reviews` | `T05` | `Chưa bắt đầu` | Chưa kiểm | Backend + SPA + `buybacks-reviews.test.js` |

@@ -6,7 +6,7 @@
   - Backend API (`/api/*`) chạy Hono JS ESM (`worker/index.js`) với `"run_worker_first": ["/api/*"]`. Mọi route non-`/api/*` đi thẳng Static Assets / SPA fallback không tốn CPU Worker.
   - Không dùng `@cloudflare/vite-plugin` vì dự án đang dùng `vite@^8.4.1` (tránh xung đột peerDependencies). Dev trên Windows dùng `vite` (port `5173`, proxy `/api` -> `http://localhost:8787`, `changeOrigin: false`) chạy song song `wrangler dev --port 8787` (mô phỏng D1 + R2 local trong `.wrangler/state/`) qua `scripts/dev.mjs` dùng `node:child_process` chuẩn Windows PowerShell. Kiểm tra bundle Worker thật bằng `npm run preview:worker`.
   - **Chia sẻ hằng số & luật (`shared/`):** Tách hằng số thuần (`SHIPPING_FEE`, `CATEGORIES`, `CONDITIONS`, `POINT_VALUE`, `POINTS_MAX_RATIO`, `ORDER_STEPS`, `BUYBACK_STATUS`, `LIMITS`, `isValidPhone`, `contentRuleError`, `normalize`) ra `shared/constants.js` và `shared/rules.js` để cả `src/` và `worker/` import trực tiếp (`src/lib/constants.js` và `src/lib/format.js` re-export từ `shared/`).
-  - **Dependency tối thiểu:** chỉ thêm `hono` (`dependencies`), `wrangler` và `eslint` (`devDependencies`). Auth, PBKDF2, HMAC, OAuth PKCE, test runner (`node --test`) đều dùng Web Crypto API và Node stdlib.
+  - **Dependency tối thiểu:** chỉ thêm `hono` (`dependencies`), `wrangler` và `eslint` (`devDependencies`). Auth (Google OAuth 2.0 PKCE S256, `HttpOnly` HMAC cookie), test runner (`node --test`) đều dùng Web Crypto API và Node stdlib.
 
 ## 2. Cấu trúc thư mục mục tiêu
 ```text
@@ -74,9 +74,10 @@ soil-sach/
 ## 3. Biến môi trường, Bindings & `wrangler.jsonc`
 - `DB`: D1 Binding (`database_name: "soil-sach-db"`, `migrations_dir: "migrations"`).
 - `R2`: R2 Binding (`bucket_name: "soil-sach-media"`).
-- `ALLOW_DEMO_TOOLS`: Env var (`"true"` / `"false"`).
+- `ALLOW_DEMO_TOOLS`: Env var đặt `"false"` trong `wrangler.jsonc` `[vars]` ngay từ bản production đầu (không bật nút Reset Demo hay Demo tools trên production). Chỉ `.dev.vars.example` ghi hướng dẫn bật `"true"` nếu dev local cần dùng Demo fallback.
+- `ADMIN_EMAILS`: Env var danh sách email admin (phân tách bởi dấu phẩy) để cấp `role='admin'` khi email Google khớp.
 - `SESSION_SECRET`: Secret ký HMAC-SHA256 cho `HttpOnly` session, OAuth state cookie & guest receipt cookie (bắt buộc ở prod).
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Secret Google OAuth 2.0 (tùy chọn khi dev local; thiếu -> dùng nút Demo nếu `ALLOW_DEMO_TOOLS="true"`).
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Secret Google OAuth 2.0 (tùy chọn khi dev local; thiếu -> chỉ dùng `POST /api/auth/demo` ở local khi `ALLOW_DEMO_TOOLS="true"`).
 - Scripts trong `package.json` tương thích 100% Windows PowerShell: `dev`, `dev:web`, `dev:worker`, `db:migrate:local`, `lint`, `test`, `build`, `preview:worker`.
 
 ## 4. Thiết kế D1 Schema (`migrations/0001_init.sql`)
@@ -95,7 +96,6 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT DEFAULT '',
   bio TEXT DEFAULT '',
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
-  password_hash TEXT DEFAULT '',
   google_sub TEXT UNIQUE,
   public_shelf INTEGER NOT NULL DEFAULT 0 CHECK (public_shelf IN (0, 1)),
   fav_categories_json TEXT NOT NULL DEFAULT '[]',
@@ -337,20 +337,19 @@ CREATE TABLE IF NOT EXISTS sync_markers (
 ## 6. API Contracts (`/api/*`)
 - Health: `GET /api/health`
 - Sync: `GET /api/sync` (`ETag` / `304`)
-- Auth & Runtime Flags:
-  - `GET /api/auth/me`: trả user hiện tại (hoặc `null`) kèm `{ demoToolsEnabled, googleOAuthEnabled }` để SPA ẩn/hiện nút Demo, Reset Demo và Mô phỏng trạng thái lúc runtime.
-  - `POST /api/auth/signup` (PBKDF2 100.000 iter chuẩn `workerd`), `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/password`.
-  - `POST /api/auth/forgot`: trả phản hồi mô phỏng `"Demo"` (không gửi email thật).
-  - `GET /api/auth/google/start` (PKCE S256) & `GET /api/auth/google/callback`: lưu `state` và `code_verifier` trong cookie `HttpOnly` ngắn hạn ký HMAC (không thêm bảng D1). Nếu email Google (`email_verified = true`) trùng email đã đăng ký bằng mật khẩu -> liên kết `google_sub` vào user hiện có.
-  - `POST /api/auth/demo` (`ALLOW_DEMO_TOOLS='true'`).
+- Auth & Runtime Flags (**chỉ dùng Google OAuth 2.0**, bỏ hẳn đăng ký/đăng nhập Email+Mật khẩu, Quên mật khẩu, Đổi mật khẩu và nút Facebook):
+  - `GET /api/auth/google/start` (PKCE S256) & `GET /api/auth/google/callback`: lưu `state` và `code_verifier` trong cookie `HttpOnly` ngắn hạn ký HMAC (không thêm bảng D1). Khi email Google (`email_verified = true`) khớp `ADMIN_EMAILS` -> cấp `role='admin'`; nếu trùng user đã có -> liên kết `google_sub`.
+  - `GET /api/auth/me`: trả user hiện tại (hoặc `null`) kèm `{ demoToolsEnabled, googleOAuthEnabled }` để SPA ẩn/hiện nút Demo ở local (luôn ẩn khi `ALLOW_DEMO_TOOLS="false"` trên production).
+  - `POST /api/auth/logout`: xóa cookie phiên.
+  - `POST /api/auth/demo`: chỉ chạy khi `ALLOW_DEMO_TOOLS === 'true'` lúc dev local nếu chưa có Google Secret.
 - Account & Public Profile: `PATCH /api/account/profile`, `PUT /api/account/addresses`, `POST /api/account/favorites/:sku`, `GET /api/users/:username` (ẩn email/SĐT/địa chỉ/Điểm Xanh; `shelf: null` nếu `public_shelf=0`).
 - Books: `GET /api/books`, `GET /api/books/:slug`
 - Cart: giữ `localStorage` ở client (YAGNI DB cart), validate live khi vào giỏ/checkout
-- Orders: `POST /api/orders` (server tự tính tổng + `SHIPPING_FEE` + max 20% điểm, set cookie `soil_order_receipt` cho khách vãng lai), `GET /api/orders`, `GET /api/orders/track?code=&phone=` (che địa chỉ), `GET /api/orders/:code`
-- Buybacks & Reviews: `GET /api/buybacks`, `POST /api/buybacks`, `PATCH /api/buybacks/:id`, `POST /api/reviews`
+- Orders: `POST /api/orders` (server tự tính tổng + `SHIPPING_FEE` + max 20% điểm, set cookie `soil_order_receipt` cho khách vãng lai; giữ mã QR minh họa COD/VietQR/MoMo để chạy trọn flow nhưng lưu đơn thật vào D1), `GET /api/orders`, `GET /api/orders/track?code=&phone=` (che địa chỉ), `GET /api/orders/:code`
+- Buybacks & Reviews: `GET /api/buybacks`, `POST /api/buybacks`, `PATCH /api/buybacks/:id`, `POST /api/reviews` (giới hạn 1 đánh giá/cuốn/user; nhãn `"Đã mua tại Soil Sách"` kiểm đúng `sku` cuốn sách đó trong đơn hoàn tất)
 - Community: `GET /api/community/posts`, `GET /api/community/posts/:id`, `POST /api/community/posts`, `PATCH /api/community/posts/:id`, `DELETE /api/community/posts/:id`, `POST /api/community/posts/:id/like`, `POST /api/community/posts/:id/comments`, `POST /api/community/comments/:id/like` (kiểm `contentRuleError` ở cả server & client)
-- Contact & Media: `POST /api/contact`, `POST /api/uploads`, `GET /api/media/*`
-- Admin & Demo: `/api/admin/*` (`role='admin'`) và `/api/demo/*` (`ALLOW_DEMO_TOOLS='true'`) dùng chung state machine duyệt đơn, thu mua, đánh giá, cộng đồng, reset demo.
+- Contact & Media: `POST /api/contact` (form `/lien-he` dùng 1 ô `"Email hoặc SĐT"`), `POST /api/uploads`, `GET /api/media/*`
+- Admin & Demo: chưa làm UI trang `/quan-tri`, giữ API `/api/admin/*` (`role='admin'`) và `/api/demo/*` (chỉ bật khi `ALLOW_DEMO_TOOLS === 'true'`, không bật trên production) dùng chung state machine duyệt đơn, thu mua, đánh giá, cộng đồng, reset demo.
 
 ## 7. Realtime tối giản (`ponytail`)
 - Dùng Conditional Polling `GET /api/sync` (đọc 5 dòng `sync_markers`, trả `ETag` -> `304 Not Modified`), hook `usePollSync` poll 15s khi tab active (`!document.hidden`), sync lại khi quay lại tab. Dễ nâng cấp lên Durable Objects WebSocket nếu lưu lượng tăng.
@@ -365,15 +364,13 @@ CREATE TABLE IF NOT EXISTS sync_markers (
 1. Toàn bộ 9 vertical slice (`T01`–`T09`) chạy thông trên Windows PowerShell (`npm run lint`, `npm test`, `npm run build`, `npm run preview:worker`).
 2. Dữ liệu sách, đơn hàng, thu mua, tài khoản, Điểm Xanh, cộng đồng, đánh giá và liên hệ lưu bền vững trên D1; ảnh lưu trên R2 và kiểm tra magic bytes + phân quyền `buybacks/*`.
 3. Cơ chế chống double-buy nguyên tử (`env.DB.batch` + `CHECK (available IN (0, 1))`) đảm bảo mỗi cuốn chỉ bán tối đa 1 lần; tranh chấp đồng thời trả `409 Conflict` và rollback sạch `points_balance`.
-4. Auth hỗ trợ Email/Password (PBKDF2 100k iter + `HttpOnly` HMAC cookie), Google OAuth 2.0 PKCE S256 và Demo fallback có kiểm soát qua `ALLOW_DEMO_TOOLS`.
-5. Giao diện giữ nguyên tiếng Việt, nhãn **ĐÃ BÁN**, placeholder `#EAE3D8`, các `[TBD: ...]` chưa chốt, và đạt kiểm tra trên 3 breakpoint (`>=1024px`, `640–1023px`, `<640px`).
-6. CI/CD GitHub Actions kiểm tra PR tự động và deploy D1 + Worker lên `*.workers.dev` khi merge `main`.
+4. Auth chỉ dùng Google OAuth 2.0 PKCE S256 (`HttpOnly` HMAC cookie, cấp `role='admin'` qua `ADMIN_EMAILS`); `POST /api/auth/demo` chỉ bật khi dev local với `ALLOW_DEMO_TOOLS='true'` (mặc định production là `'false'`).
+5. Thanh toán giữ mã QR minh họa (COD/VietQR/MoMo) để chạy trọn flow nhưng lưu đơn thật vào D1.
+6. Giao diện giữ nguyên tiếng Việt, nhãn **ĐÃ BÁN**, placeholder `#EAE3D8`, các `[TBD: ...]` chưa chốt, và đạt kiểm tra trên 3 breakpoint (`>=1024px`, `640–1023px`, `<640px`).
+7. CI/CD GitHub Actions kiểm tra PR tự động và deploy D1 + Worker lên `*.workers.dev` khi merge `main`.
 
-## 10. Điểm mở cần User chốt trước khi triển khai T01
-1. Giá trị `ALLOW_DEMO_TOOLS` khi deploy bản đầu (`"true"` cho chấm môn học hay `"false"`).
-2. Hành vi nút "Đặt lại dữ liệu demo" ở Footer trên D1 dùng chung (chỉ bật khi `ALLOW_DEMO_TOOLS='true'` + xác nhận).
-3. Nút "Tiếp tục với Facebook" trong `LoginModal.jsx` (giữ dạng Demo khi `ALLOW_DEMO_TOOLS='true'` hay gỡ bỏ).
-4. Giao diện quản trị `/quan-tri` (đề xuất chưa làm ngoài `docs/` trong đợt T01–T08).
-5. Quy tắc nhãn `"Đã mua tại Soil Sách"` trên Đánh giá sách PDP (kiểm tra đúng `sku` cuốn đó hay bất kỳ đơn hoàn tất).
-6. Giới hạn 1 đánh giá / 1 cuốn / 1 user và Form Liên hệ 1 ô `"Email hoặc số điện thoại *"` hay 2 ô tách.
-7. Tên tài nguyên Cloudflare (`soil-sach`, `soil-sach-db`, `soil-sach-media`) và các `[TBD]` nghiệp vụ muốn chốt sớm.
+## 10. Quyết định kiến trúc & nghiệp vụ đã được User duyệt
+1. **Production ngay từ đầu:** Đặt `ALLOW_DEMO_TOOLS = "false"` trong `wrangler.jsonc` `[vars]` (chỉ `.dev.vars.example` hướng dẫn đặt `"true"` khi dev local cần Demo). Không bật nút Reset Demo hay Demo tools trên production.
+2. **Chỉ đăng nhập bằng Google OAuth 2.0:** Bỏ hẳn đăng ký/đăng nhập Email+Mật khẩu, bỏ Quên mật khẩu, bỏ Đổi mật khẩu, bỏ nút Facebook (không dùng PBKDF2 / `password_hash`). Dùng `ADMIN_EMAILS` để cấp `role='admin'` khi email Google khớp; `POST /api/auth/demo` chỉ chạy khi `ALLOW_DEMO_TOOLS === 'true'` lúc dev local.
+3. **Thanh toán:** Giữ mã QR minh họa (COD/VietQR/MoMo) để chạy trọn flow nhưng lưu đơn thật vào D1.
+4. **Quy tắc sản phẩm đã chốt:** Chưa làm trang `/quan-tri` (giữ API `/api/admin/*`); nhãn `"Đã mua tại Soil Sách"` trên PDP kiểm đúng `sku` cuốn đó; giới hạn 1 đánh giá/cuốn/user; form `/lien-he` dùng 1 ô `"Email hoặc SĐT"`; giữ nguyên các `[TBD: ...]` nội dung chưa chốt.

@@ -80,7 +80,7 @@ Tuân thủ [sub-agent-framework.md](file:///d:/Claude%20Code%20Ecommerce/sub-ag
 
 ### Kiến trúc đã được user duyệt (chi tiết tại `docs/specs/01-cloudflare-workers-architecture.md`)
 - **Backend:** Single Worker + Static Assets (`wrangler.jsonc` `[assets]` + `run_worker_first: ["/api/*"]`), Hono JS (ESM), dev Windows qua `scripts/dev.mjs` (`vite` + `wrangler dev`).
-- **Auth:** Google OAuth 2.0 trực tiếp trên Worker + Email/Password (PBKDF2 100k iter + HttpOnly HMAC cookie) lưu D1 + nút Demo fallback khi `ALLOW_DEMO_TOOLS="true"`.
+- **Auth:** Chỉ dùng Google OAuth 2.0 trực tiếp trên Worker (PKCE S256 + `HttpOnly` HMAC cookie, cấp `role='admin'` qua `ADMIN_EMAILS`); mặc định production `ALLOW_DEMO_TOOLS="false"` (chỉ bật `"true"` ở dev local qua `.dev.vars` khi cần dùng Demo fallback).
 - **Storage & Sync:** R2 Object Storage cho ảnh (`/api/uploads`, `/api/media/*`); D1 SQLite (`env.DB.batch`) cho toàn bộ dữ liệu + atomic 1-cuốn-1-bản; Realtime tối giản qua Conditional Polling (`GET /api/sync` + `ETag` + `sync_markers`).
 - **Payments:** Giữ mã QR minh họa (VietQR/MoMo/COD, nhãn Demo) nhưng lưu đơn thật vào D1.
 - **Cấu trúc tài liệu:** `docs/specs/`, `docs/tickets/`, `docs/progress.md` trong repo `soil-sach`.

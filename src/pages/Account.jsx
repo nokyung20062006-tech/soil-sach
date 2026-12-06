@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import { Avatar, ConfirmDialog, Icon } from '../components/ui.jsx';
+import { api } from '../lib/api.js';
 import { POINT_VALUE, POINTS_MAX_RATIO, pointsBalance, useAuth } from '../lib/auth.jsx';
-import { bookBySku } from '../lib/books.js';
+import { bookBySku, useBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { CATEGORIES } from '../lib/constants.js';
 import { formatDate, formatMoney } from '../lib/format.js';
@@ -46,6 +47,7 @@ function Profile({ setDirty }) {
   const [form, setForm] = useState(() => pick(user));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [saved, setSaved] = useState(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(pick(user));
 
@@ -64,10 +66,33 @@ function Profile({ setDirty }) {
     setSaved(false);
   };
 
-  const onAvatar = (e) => {
+  const onAvatar = async (e) => {
+    const file = e.target.files?.[0];
     e.target.value = '';
-    // ponytail: upload ảnh đại diện lên R2 qua POST /api/uploads sẽ nối ở T04.
-    setErrors((x) => ({ ...x, avatar: 'Chức năng tải ảnh đại diện mới sẽ được bật ở bước lưu trữ ảnh R2.' }));
+    if (!file) return;
+    setErrors((x) => ({ ...x, avatar: undefined }));
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setErrors((x) => ({ ...x, avatar: 'Ảnh đại diện chỉ hỗ trợ định dạng JPG hoặc PNG.' }));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setErrors((x) => ({ ...x, avatar: 'Ảnh đại diện tối đa 2MB.' }));
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const fd = new FormData();
+      fd.append('scope', 'avatars');
+      fd.append('file', file);
+      const res = await api('/api/uploads', { method: 'POST', body: fd });
+      const updated = await updateProfile({ avatar: res.url });
+      setForm((f) => ({ ...f, avatar: updated?.avatar ?? res.url }));
+      setSaved(true);
+    } catch (err) {
+      setErrors((x) => ({ ...x, avatar: err?.message || 'Không thể tải ảnh đại diện lên.' }));
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const save = async (e) => {
@@ -119,9 +144,9 @@ function Profile({ setDirty }) {
       <div className="avatar-row">
         <Avatar user={{ ...user, ...form }} large />
         <div>
-          <label className="btn btn--small" style={{ cursor: 'pointer' }}>
-            Chọn ảnh đại diện
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onAvatar} hidden />
+          <label className="btn btn--small" style={{ cursor: uploadingAvatar ? 'wait' : 'pointer' }}>
+            {uploadingAvatar ? 'Đang tải ảnh...' : 'Chọn ảnh đại diện'}
+            <input type="file" accept="image/jpeg,image/png" onChange={onAvatar} disabled={uploadingAvatar} hidden />
           </label>
           {form.avatar && <button type="button" className="link-btn small" style={{ marginLeft: 12 }} onClick={() => set('avatar', '')}>Xóa ảnh</button>}
           <p className="small muted" style={{ margin: '6px 0 0' }}>Để trống thì dùng chữ cái đầu.</p>
@@ -254,6 +279,7 @@ function Orders() {
 
 // Sách yêu thích
 function Favorites() {
+  useBooks();
   const { user, toggleFavorite } = useAuth();
   const cart = useCart();
   const [msg, setMsg] = useState('');

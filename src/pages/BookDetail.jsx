@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import ComingSoon from './ComingSoon.jsx';
 import { BookImage, ConditionBadge, SoldBadge, Value } from '../components/ui.jsx';
-import { bookBySlug, relatedBooks } from '../lib/books.js';
+import { api } from '../lib/api.js';
+import { bookBySlug, relatedBooks, useBooks } from '../lib/books.js';
 import { SHIPPING_FEE, categoryByName } from '../lib/constants.js';
 import { useCart } from '../lib/cart.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -21,8 +22,9 @@ const CHECKLIST = [
 ];
 
 export default function BookDetail() {
+  useBooks();
   const { slug } = useParams();
-  const book = bookBySlug(slug);
+  const [liveDetail, setLiveDetail] = useState(null);
   const cart = useCart();
   const { user, requireLogin, toggleFavorite } = useAuth();
   const [reviewing, setReviewing] = useState(false);
@@ -36,6 +38,16 @@ export default function BookDetail() {
     setToast(null);
     setReviewing(false);
     setReviewSent(false);
+    let cancelled = false;
+    setLiveDetail(null);
+    api(`/api/books/${encodeURIComponent(slug)}`)
+      .then((data) => {
+        if (!cancelled && data?.book) setLiveDetail({ slug, ...data });
+      })
+      .catch((err) => {
+        if (!cancelled && err?.status === 404) setLiveDetail({ slug, notFound: true });
+      });
+    return () => { cancelled = true; };
   }, [slug]);
 
   useEffect(() => {
@@ -44,8 +56,12 @@ export default function BookDetail() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const matchedLive = liveDetail?.slug === slug ? liveDetail : null;
+  const book = matchedLive?.notFound ? null : (matchedLive?.book || bookBySlug(slug));
+
   if (!book) return <ComingSoon title="Không tìm thấy sách" />;
 
+  const reviews = matchedLive?.reviews || [];
   const sold = !book.available;
   const isFav = Boolean(user?.favorites.includes(book.sku));
   const mainCat = categoryByName(book.categories[0]);
@@ -79,9 +95,9 @@ export default function BookDetail() {
   return (
     <div className="container">
       <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link to="/">Trang chủ</Link><span>›</span>
-        <Link to={`/${mainCat.slug}`}>{mainCat.name}</Link><span>›</span>
-        <span>{book.title}</span>
+        <Link to="/">Trang chủ</Link>
+        {mainCat && <><span>›</span><Link to={`/${mainCat.slug}`}>{mainCat.name}</Link></>}
+        <span>›</span><span>{book.title}</span>
       </nav>
 
       <div className="pdp">
@@ -174,7 +190,24 @@ export default function BookDetail() {
 
       <section className="pdp__section">
         <h2>Đánh giá từ người đọc</h2>
-        <p className="muted">Chưa có đánh giá nào. Bạn đọc xong cuốn này thì chia sẻ cảm nhận nhé.</p>
+        {reviews.length === 0 ? (
+          <p className="muted">Chưa có đánh giá nào. Bạn đọc xong cuốn này thì chia sẻ cảm nhận nhé.</p>
+        ) : (
+          <div style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
+            <p className="small muted" style={{ margin: 0 }}>
+              Trung bình <strong>{matchedLive.avgRating}/5</strong> ({matchedLive.reviewCount} đánh giá đã duyệt)
+            </p>
+            {reviews.map((r) => (
+              <div key={r.id} className="panel" style={{ padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>{r.displayName}</strong>
+                  <span className="small muted">{r.rating}/5 ★ {r.status === 'pending' && '· Đang chờ duyệt'}</span>
+                </div>
+                {r.body && <p style={{ margin: '6px 0 0' }}>{r.body}</p>}
+              </div>
+            ))}
+          </div>
+        )}
         {reviewSent ? (
           <p className="ok-text" role="status">Cảm ơn bạn! Đánh giá đang chờ Soil Sách duyệt, Điểm Xanh sẽ được cộng sau khi duyệt.</p>
         ) : reviewing && user ? (

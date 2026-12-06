@@ -1,9 +1,25 @@
+import { useEffect, useState } from 'react';
 import { conditionInfo } from '../lib/constants.js';
 import { isTbd } from '../lib/format.js';
 
 // Một component placeholder dùng chung cho mọi chỗ có ảnh (docs/product.md mục 2).
 export function BookImage({ src, title, label = 'Ảnh bìa', className = '' }) {
-  if (src) return <img src={src} alt={title} className={`img-placeholder ${className}`} style={{ objectFit: 'cover', padding: 0 }} />;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={title}
+        className={`img-placeholder ${className}`}
+        style={{ objectFit: 'cover', padding: 0, width: '100%' }}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
   return (
     <div className={`img-placeholder ${className}`} role="img" aria-label={`${label}: ${title}`}>
       <span className="img-placeholder__title">{title}</span>
@@ -96,6 +112,14 @@ export const initials = (name) => (name || '?').trim().split(/\s+/).slice(-1)[0]
 // Ảnh đại diện tròn, chưa có ảnh thì dùng chữ cái đầu (docs/page-specs.md mục 4.3).
 export function Avatar({ user, large }) {
   const cls = `avatar${large ? ' avatar--lg' : ''}`;
-  if (user.avatar) return <img src={user.avatar} alt="" className={cls} style={{ objectFit: 'cover' }} />;
-  return <span className={cls} aria-hidden="true">{initials(user.displayName || user.name)}</span>;
+  const src = user?.avatar || user?.avatarUrl || '';
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (src && !failed) {
+    return <img src={src} alt="" className={cls} style={{ objectFit: 'cover' }} onError={() => setFailed(true)} />;
+  }
+  return <span className={cls} aria-hidden="true">{initials(user?.displayName || user?.name)}</span>;
 }

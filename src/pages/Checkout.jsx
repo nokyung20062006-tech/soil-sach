@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BookImage, ConditionBadge, DemoTag, Icon, Value } from '../components/ui.jsx';
+import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { SHIPPING_FEE } from '../lib/constants.js';
 import { formatMoney } from '../lib/format.js';
@@ -40,11 +41,17 @@ export default function Checkout() {
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY);
   const [payment, setPayment] = useState('cod');
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
-  const { user, requireLogin, spendPoints } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const { user, demoToolsEnabled, requireLogin, refresh } = useAuth();
   const [pointsInput, setPointsInput] = useState('');
+
+  useEffect(() => {
+    refreshBooks();
+  }, []);
 
   // Đăng nhập (kể cả ngay tại bước này) thì điền sẵn các ô còn trống từ tài khoản và địa chỉ mặc định.
   useEffect(() => {
@@ -92,8 +99,9 @@ export default function Checkout() {
     return e;
   };
 
-  const submit = (ev) => {
+  const submit = async (ev) => {
     ev.preventDefault();
+    if (submitting) return;
     setSubmitError('');
     const e = validate();
     setErrors(e);
@@ -104,16 +112,28 @@ export default function Checkout() {
     }
     const trimmed = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]));
     if (pointsUsed > maxPointsFor(user, subtotal)) return setSubmitError('Số Điểm Xanh sử dụng không hợp lệ.');
-    const { order, error } = createOrder({ items, recipient: trimmed, payment, shippingFee: SHIPPING_FEE, pointsUsed, userId: user?.id || null });
-    if (error) {
-      setSubmitError(error);
+
+    setSubmitting(true);
+    try {
+      const order = await createOrder({
+        skus: available.map((b) => b.sku),
+        recipient: trimmed,
+        payment,
+        paymentConfirmed: payment === 'cod' ? true : (demoToolsEnabled && paymentConfirmed),
+        pointsUsed,
+        agreed,
+      });
+      cart.clear();
+      await Promise.all([refreshBooks(), refresh()]);
+      navigate(`/dat-hang-thanh-cong?ma=${encodeURIComponent(order.code)}`, { replace: true });
+    } catch (err) {
+      if (err?.status === 409) refreshBooks();
+      if (err?.fieldErrors) setErrors((cur) => ({ ...cur, ...err.fieldErrors }));
+      setSubmitError(err?.message || 'Không thể tạo đơn hàng. Vui lòng thử lại.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    } finally {
+      setSubmitting(false);
     }
-    // Chỉ trừ điểm sau khi đơn được tạo thành công.
-    spendPoints(pointsUsed, `Dùng khi thanh toán đơn ${order.code}`);
-    cart.clear();
-    navigate(`/dat-hang-thanh-cong?ma=${order.code}`, { replace: true });
   };
 
   const input = (k, props = {}) => (
@@ -171,7 +191,7 @@ export default function Checkout() {
               {PAYMENT_METHODS.map((m) => (
                 <label key={m.value} className={`option${payment === m.value ? ' option--selected' : ''}`}>
                   <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                    <input type="radio" name="payment" value={m.value} checked={payment === m.value} onChange={() => setPayment(m.value)} />
+                    <input type="radio" name="payment" value={m.value} checked={payment === m.value} onChange={() => { setPayment(m.value); setPaymentConfirmed(false); }} />
                     {m.label}
                   </span>
                   <DemoTag />
@@ -185,8 +205,18 @@ export default function Checkout() {
                   <p style={{ margin: '0 0 4px' }}><strong>{payment === 'vietqr' ? 'Mã VietQR mô phỏng' : 'Mã MoMo mô phỏng'}</strong> <DemoTag /></p>
                   <p className="small muted" style={{ margin: 0 }}>
                     Đây là khối mô phỏng cho bản demo, không kết nối cổng thanh toán thật và không cần chuyển tiền.
-                    Sau khi đặt, đơn sẽ ở trạng thái “Đang chờ thanh toán”.
+                    {demoToolsEnabled && ' Sau khi đặt, đơn sẽ ở trạng thái “Đang chờ thanh toán” trừ khi bạn xác nhận bên dưới.'}
                   </p>
+                  {demoToolsEnabled ? (
+                    <label className="check" style={{ marginTop: 8 }}>
+                      <input type="checkbox" checked={paymentConfirmed} onChange={(e) => setPaymentConfirmed(e.target.checked)} />
+                      <span>Tôi đã chuyển khoản (xác nhận minh họa)</span>
+                    </label>
+                  ) : (
+                    <p className="small muted" style={{ margin: '8px 0 0' }}>
+                      Đơn hàng sẽ được xác nhận sau khi Soil Sách đối soát chuyển khoản.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -245,7 +275,9 @@ export default function Checkout() {
           </label>
           {errors.agree && <p className="field__error" role="alert">{errors.agree}</p>}
 
-          <button type="submit" className="btn btn--primary btn--block" style={{ marginTop: 12 }}>Đặt hàng</button>
+          <button type="submit" className="btn btn--primary btn--block" style={{ marginTop: 12 }} disabled={submitting}>
+            {submitting ? 'Đang đặt hàng...' : 'Đặt hàng'}
+          </button>
           <Link className="btn btn--block" to="/gio-hang" style={{ marginTop: 10 }}>Quay lại giỏ hàng</Link>
         </aside>
       </form>

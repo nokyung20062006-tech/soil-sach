@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { bookBySku, useBooks } from './books.js';
+import { useBooks } from './books.js';
 
-// Giỏ hàng demo: lưu danh sách mã sách (SKU) trong localStorage.
+// Giỏ hàng: lưu danh sách mã sách (SKU) trong localStorage, kiểm tra trạng thái còn/hết live từ useBooks().
 const KEY = 'soil-sach:cart';
 const CartContext = createContext(null);
 
@@ -34,9 +34,26 @@ export function CartProvider({ children }) {
   const clear = useCallback(() => setSkus([]), []);
 
   const value = useMemo(() => {
-    const items = skus.map(bookBySku).filter(Boolean);
+    const bySku = new Map(books.map((b) => [b.sku, b]));
+    const items = skus.map((sku) => bySku.get(sku)).filter(Boolean);
+    const soldItems = items.filter((b) => !b.available);
     const subtotal = items.filter((b) => b.available).reduce((sum, b) => sum + b.price, 0);
-    return { items, count: items.length, subtotal, add, remove, clear, has: (sku) => skus.includes(sku) };
+    const removeSold = () => {
+      const soldSet = new Set(soldItems.map((b) => b.sku));
+      if (soldSet.size) setSkus((cur) => cur.filter((s) => !soldSet.has(s)));
+    };
+    return {
+      items,
+      soldItems,
+      hasSold: soldItems.length > 0,
+      count: items.length,
+      subtotal,
+      add,
+      remove,
+      removeSold,
+      clear,
+      has: (sku) => skus.includes(sku),
+    };
   }, [skus, books, add, remove, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

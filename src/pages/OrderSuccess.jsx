@@ -1,19 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookImage, ConditionBadge, DemoTag, Icon } from '../components/ui.jsx';
 import { formatMoney } from '../lib/format.js';
-import { ORDER_STEPS, getOrder, paymentLabel } from '../lib/orders.js';
+import { fetchOrder, orderStatusLabel, paymentLabel } from '../lib/orders.js';
 import { Progress } from './Checkout.jsx';
-import { useAuth } from '../lib/auth.jsx';
+import { POINT_VALUE, useAuth } from '../lib/auth.jsx';
 
 export const fullAddress = (r) => [r.address, r.ward, r.district, r.province].filter(Boolean).join(', ');
 
 // Đặt hàng thành công – docs/pa.md mục 3. Chỉ đọc đơn đã lưu, tải lại trang không tạo đơn mới.
 export default function OrderSuccess() {
   const [params] = useSearchParams();
-  const order = getOrder(params.get('ma') || '');
+  const code = (params.get('ma') || '').trim().toUpperCase();
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(Boolean(code));
   const [copied, setCopied] = useState(false);
   const { user, requireLogin } = useAuth();
+
+  useEffect(() => {
+    if (!code) {
+      setOrder(null);
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    fetchOrder(code)
+      .then((o) => { if (active) setOrder(o); })
+      .catch(() => { if (active) setOrder(null); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [code]);
+
+  if (loading) {
+    return (
+      <div className="container">
+        <div className="empty">
+          <p className="muted">Đang tải thông tin đơn hàng...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!order) {
     return (
@@ -66,7 +93,7 @@ export default function OrderSuccess() {
           <div><dt>Số điện thoại</dt><dd>{r.phone}</dd></div>
           <div><dt>Địa chỉ giao hàng</dt><dd>{fullAddress(r)}</dd></div>
           <div><dt>Phương thức thanh toán</dt><dd>{paymentLabel(order.payment)} <DemoTag /></dd></div>
-          <div><dt>Trạng thái đơn hàng</dt><dd><strong className="ok-text">{ORDER_STEPS[order.status].name}</strong>{!order.paymentConfirmed && <span className="muted"> · Đang chờ thanh toán</span>}</dd></div>
+          <div><dt>Trạng thái đơn hàng</dt><dd><strong className="ok-text">{orderStatusLabel(order)}</strong></dd></div>
         </dl>
         <OrderItems order={order} />
       </section>
@@ -103,7 +130,7 @@ export function OrderItems({ order }) {
       <dl className="totals">
         <div><dt>Tạm tính</dt><dd>{formatMoney(order.subtotal)}</dd></div>
         <div><dt>Phí vận chuyển</dt><dd>{formatMoney(order.shippingFee)}</dd></div>
-        <div><dt>Điểm Xanh đã sử dụng</dt><dd>{order.pointsUsed ? `-${formatMoney(order.pointsUsed * 1000)}` : '0 điểm'}</dd></div>
+        <div><dt>Điểm Xanh đã sử dụng</dt><dd>{order.pointsUsed ? `-${formatMoney(order.pointsDiscount ?? order.pointsUsed * POINT_VALUE)}` : '0 điểm'}</dd></div>
         <div className="total"><dt>Tổng thanh toán</dt><dd>{formatMoney(order.total)}</dd></div>
       </dl>
     </>

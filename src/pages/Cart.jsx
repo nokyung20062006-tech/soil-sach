@@ -1,16 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookImage, ConditionBadge, ConfirmDialog, Icon, SoldBadge } from '../components/ui.jsx';
+import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { pointsBalance, useAuth } from '../lib/auth.jsx';
 import { formatMoney } from '../lib/format.js';
 
 // Giỏ hàng – docs/pa.md mục 1.
 export default function Cart() {
-  const { items, count, subtotal, remove } = useCart();
+  const { items, count, subtotal, hasSold, remove, removeSold } = useCart();
   const { user, requireLogin } = useAuth();
   const [confirming, setConfirming] = useState(null);
-  const hasSold = items.some((b) => !b.available);
+
+  useEffect(() => {
+    refreshBooks();
+  }, []);
 
   if (count === 0) {
     return (
@@ -71,7 +75,15 @@ export default function Cart() {
             <p className="small muted"><button className="link-btn" onClick={() => requireLogin()}>Đăng nhập để dùng Điểm Xanh</button></p>
           )}
           {hasSold ? (
-            <button className="btn btn--primary btn--block" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>Tiến hành thanh toán</button>
+            <>
+              <p className="field__error" role="alert" style={{ marginBottom: 10 }}>
+                Giỏ hàng có sách đã bán. Vui lòng xóa sách đã bán trước khi thanh toán.
+              </p>
+              <button type="button" className="btn btn--block" onClick={removeSold} style={{ marginBottom: 10 }}>
+                Xóa các sách đã bán
+              </button>
+              <button className="btn btn--primary btn--block" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>Tiến hành thanh toán</button>
+            </>
           ) : (
             <Link className="btn btn--primary btn--block" to="/thanh-toan">Tiến hành thanh toán</Link>
           )}

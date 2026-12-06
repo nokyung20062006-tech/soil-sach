@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { refreshBooks } from './lib/books.js';
 import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import BookList from './pages/BookList.jsx';
@@ -22,6 +24,10 @@ const TODO = [
 ];
 
 export default function App() {
+  useEffect(() => {
+    refreshBooks();
+  }, []);
+
   return (
     <Routes>
       <Route element={<Layout />}>

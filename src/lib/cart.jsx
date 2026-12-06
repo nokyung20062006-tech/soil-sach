@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { bookBySku } from './books.js';
+import { bookBySku, useBooks } from './books.js';
 
 // Giỏ hàng demo: lưu danh sách mã sách (SKU) trong localStorage.
 const KEY = 'soil-sach:cart';
@@ -16,6 +16,7 @@ const load = () => {
 
 export function CartProvider({ children }) {
   const [skus, setSkus] = useState(load);
+  const books = useBooks();
 
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(skus));
@@ -36,7 +37,7 @@ export function CartProvider({ children }) {
     const items = skus.map(bookBySku).filter(Boolean);
     const subtotal = items.filter((b) => b.available).reduce((sum, b) => sum + b.price, 0);
     return { items, count: items.length, subtotal, add, remove, clear, has: (sku) => skus.includes(sku) };
-  }, [skus, add, remove, clear]);
+  }, [skus, books, add, remove, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

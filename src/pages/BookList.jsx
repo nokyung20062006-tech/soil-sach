@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import ComingSoon from './ComingSoon.jsx';
-import { allBooks, searchBooks, sortBooks } from '../lib/books.js';
+import { searchBooks, sortBooks, useBooks } from '../lib/books.js';
 import { CATEGORIES, CONDITIONS, PRICE_RANGES, SORT_OPTIONS, categoryBySlug } from '../lib/constants.js';
 import { normalize } from '../lib/format.js';
 
@@ -39,6 +39,7 @@ function Filters({ base, filters, setFilters, hideCategory }) {
 const EMPTY_FILTERS = { categories: [], conditions: [], prices: [], authors: [] };
 
 export default function BookList({ mode }) {
+  const books = useBooks();
   const { categorySlug } = useParams();
   const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -58,10 +59,10 @@ export default function BookList({ mode }) {
   const sort = params.get('sap-xep') || defaultSort;
 
   const base = useMemo(() => {
-    if (mode === 'category') return category ? allBooks.filter((b) => b.categories.includes(category.name)) : [];
+    if (mode === 'category') return category ? books.filter((b) => b.categories.includes(category.name)) : [];
     if (mode === 'search') return searchBooks(keyword);
-    return allBooks;
-  }, [mode, category, keyword]);
+    return books;
+  }, [books, mode, category, keyword]);
 
   const results = useMemo(() => {
     let list = base.filter((b) =>

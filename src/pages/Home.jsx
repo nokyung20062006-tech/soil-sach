@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import { Icon } from '../components/ui.jsx';
-import { booksByTitles, allBooks } from '../lib/books.js';
+import { booksByTitles, useBooks } from '../lib/books.js';
 import { CATEGORIES, CONDITIONS, categoryByName } from '../lib/constants.js';
 import { BookImage } from '../components/ui.jsx';
 import { PostCard } from '../components/Community.jsx';
@@ -36,6 +36,7 @@ function ScrollRow({ books }) {
 }
 
 export default function Home() {
+  const books = useBooks();
   const { posts } = useCommunity();
   return (
     <>
@@ -89,6 +90,7 @@ export default function Home() {
           <div className="explore-grid">
             {EXPLORE.map(([title, cat]) => {
               const b = booksByTitles([title])[0];
+              if (!b) return null;
               return (
                 <Link key={title} to={`/book/${b.slug}`} className="explore-item">
                   <BookImage src={b.cover} title={b.title} />
@@ -101,7 +103,7 @@ export default function Home() {
               );
             })}
             <Link to="/tat-ca-sach" className="explore-item explore-item--all">
-              <h3 style={{ margin: 0 }}>Xem tất cả {allBooks.length} cuốn →</h3>
+              <h3 style={{ margin: 0 }}>Xem tất cả {books.length} cuốn →</h3>
             </Link>
           </div>
         </div>

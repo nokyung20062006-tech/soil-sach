@@ -1,0 +1,7 @@
+# Sao chép thành .dev.vars khi chạy local (không commit .dev.vars).
+# Bật "true" ở local nếu chưa có Google OAuth secret và muốn dùng tài khoản Demo fallback.
+ALLOW_DEMO_TOOLS=true
+SESSION_SECRET=dev-secret-change-me-32-chars-minimum
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+ADMIN_EMAILS=

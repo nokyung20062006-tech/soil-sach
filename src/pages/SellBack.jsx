@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
 import { formatDate } from '../lib/format.js';
 import {
-  BUYBACK_STATUS, DELIVERY_METHODS, STATUS_HELP, clearDraft, createRequest, deliveryLabel, loadDraft, requestsForUser, saveDraft, updateRequest,
+  BUYBACK_STATUS, DELIVERY_METHODS, STATUS_HELP, actBuyback, clearDraft, createBuyback, deliveryLabel,
+  fetchBuybacks, loadDraft, saveDraft, uploadBuybackPhoto,
 } from '../lib/buyback.js';
 
 // Bán lại sách cũ – docs/page-specs.md mục 1.
@@ -66,11 +67,13 @@ function validate(f) {
 }
 
 function SellForm() {
-  const { user, requireLogin } = useAuth();
+  const { user, demoToolsEnabled, requireLogin } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [sent, setSent] = useState(null);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const loadedFor = useRef(null);
 
   // Đăng nhập thì khôi phục nháp (nếu form còn trống).
@@ -79,30 +82,54 @@ function SellForm() {
     loadedFor.current = user.id;
     const draft = loadDraft(user.id);
     if (draft && JSON.stringify(form) === JSON.stringify(EMPTY)) {
-      setForm({ ...EMPTY, ...draft });
+      const safePhotos = Array.isArray(draft.photos)
+        ? draft.photos.filter(
+            (p) => typeof p === 'string' && (p.startsWith('/api/media/') || (demoToolsEnabled && p.startsWith('demo:')))
+          )
+        : [];
+      setForm({ ...EMPTY, ...draft, photos: safePhotos });
       setNotice('Đã mở lại bản nháp bạn lưu trước đó.');
     }
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user, demoToolsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => ({ ...e, [k]: undefined }));
+    setErrors((e) => ({ ...e, [k]: undefined, form: undefined }));
     setNotice(null);
   };
 
-  const addPhotos = (files) => {
-    const list = [...files];
+  const addPhotos = async (files) => {
+    const list = [...files].slice(0, Math.max(0, 8 - form.photos.length));
+    if (!list.length) return;
     const bad = list.find((f) => !['image/jpeg', 'image/png'].includes(f.type) || f.size > MAX_PHOTO_BYTES);
     if (bad) return setErrors((e) => ({ ...e, photos: 'Mỗi ảnh tối đa 5MB, định dạng JPG hoặc PNG.' }));
-    // Bản demo chỉ lưu tên ảnh (localStorage không đủ chỗ cho ảnh thật).
-    const next = [...form.photos, ...list.map((f) => ({ name: f.name }))].slice(0, 8);
-    set('photos', next);
+    if (!user) {
+      requireLogin(() => setNotice('Bạn đã đăng nhập. Vui lòng chọn lại ảnh để tải lên.'));
+      return;
+    }
+    setUploadingPhotos(true);
+    setErrors((e) => ({ ...e, photos: undefined }));
+    try {
+      const uploaded = [];
+      for (const file of list) {
+        uploaded.push(await uploadBuybackPhoto(file));
+      }
+      set('photos', [...form.photos, ...uploaded].slice(0, 8));
+    } catch (err) {
+      setErrors((e) => ({ ...e, photos: err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.' }));
+    } finally {
+      setUploadingPhotos(false);
+    }
     return undefined;
   };
 
-  const useDemoPhotos = () => set('photos', [...form.photos, ...[0, 1, 2].map(() => ({ name: null, demo: true }))].slice(0, Math.max(3, form.photos.length)));
+  const useDemoPhotos = () => {
+    const demoSamples = ['demo:bia-truoc', 'demo:bia-sau', 'demo:gay'];
+    const needed = Math.max(0, 3 - form.photos.length);
+    set('photos', [...form.photos, ...demoSamples.slice(0, needed)].slice(0, 8));
+  };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const err = validate(form);
     setErrors(err);
@@ -116,11 +143,26 @@ function SellForm() {
       requireLogin(() => setNotice('Bạn đã đăng nhập. Kiểm tra lại thông tin và bấm "Gửi yêu cầu".'));
       return;
     }
-    const clean = { ...form, title: form.title.trim(), author: form.author.trim(), publisher: form.publisher.trim(), quantity: Number(form.quantity), note: form.note.trim() };
-    const req = createRequest(user.id, clean);
-    clearDraft(user.id);
-    setForm(EMPTY);
-    setSent(req);
+    setSubmitting(true);
+    try {
+      const req = await createBuyback({
+        ...form,
+        title: form.title.trim(),
+        author: form.author.trim(),
+        publisher: form.publisher.trim(),
+        year: form.year.trim(),
+        isbn: form.isbn.trim(),
+        quantity: Number(form.quantity),
+        note: form.note.trim(),
+      });
+      clearDraft(user.id);
+      setForm(EMPTY);
+      setSent(req);
+    } catch (apiErr) {
+      setErrors(apiErr?.fieldErrors || { form: apiErr?.message || 'Không thể gửi yêu cầu thu mua.' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const draft = () => {
@@ -241,7 +283,11 @@ function SellForm() {
               <div key={i} className={`photo-slot${p ? ' filled' : ''}`}>
                 {p ? (
                   <>
-                    <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">{p.demo ? 'Ảnh minh họa' : p.name}</span></div>
+                    {typeof p === 'string' && p.startsWith('demo:') ? (
+                      <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">Ảnh minh họa</span></div>
+                    ) : (
+                      <img src={p} alt={`Ảnh sách ${i + 1}`} className="img-placeholder" style={{ objectFit: 'cover', padding: 0, width: '100%' }} />
+                    )}
                     <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => set('photos', form.photos.filter((_, j) => j !== i))}>×</button>
                   </>
                 ) : (
@@ -252,13 +298,15 @@ function SellForm() {
           })}
         </div>
         <div className="cta-row" style={{ margin: '14px 0 0' }}>
-          <label className="btn btn--small" style={{ cursor: 'pointer' }}>
-            Chọn ảnh
-            <input type="file" accept="image/jpeg,image/png" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} disabled={form.photos.length >= 8} />
+          <label className="btn btn--small" style={{ cursor: uploadingPhotos ? 'wait' : 'pointer' }}>
+            {uploadingPhotos ? 'Đang tải ảnh...' : 'Chọn ảnh'}
+            <input type="file" accept="image/jpeg,image/png" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} disabled={uploadingPhotos || form.photos.length >= 8} />
           </label>
-          {form.photos.length < 3 && <button type="button" className="btn btn--small" onClick={useDemoPhotos}>Dùng ảnh minh họa <DemoTag /></button>}
+          {demoToolsEnabled && form.photos.length < 3 && (
+            <button type="button" className="btn btn--small" onClick={useDemoPhotos}>Dùng ảnh minh họa <DemoTag /></button>
+          )}
         </div>
-        <p className="small muted" style={{ margin: '8px 0 0' }}>Bản demo chỉ ghi lại tên ảnh, không tải ảnh lên máy chủ.</p>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>Ảnh được lưu riêng tư để Soil Sách kiểm tra và báo giá.</p>
         {fieldErr('photos')}
       </section>
 
@@ -286,10 +334,11 @@ function SellForm() {
         </p>
       </div>
 
+      {errors.form && <p className="field__error" role="alert">{errors.form}</p>}
       {notice && <p className="ok-text" role="status">{notice}</p>}
       <div className="cta-row">
-        <button type="submit" className="btn btn--primary">Gửi yêu cầu</button>
-        <button type="button" className="btn" onClick={draft}>Lưu nháp</button>
+        <button type="submit" className="btn btn--primary" disabled={submitting || uploadingPhotos}>{submitting ? 'Đang gửi...' : 'Gửi yêu cầu'}</button>
+        <button type="button" className="btn" onClick={draft} disabled={submitting}>Lưu nháp</button>
       </div>
     </form>
   );
@@ -372,36 +421,47 @@ export default function SellBack() {
 
 // Danh sách yêu cầu trong Tài khoản → Bán lại sách (mục 1.6).
 export function BuybackRequests() {
-  const { user, addPoints } = useAuth();
-  const [list, setList] = useState(() => requestsForUser(user.id));
+  const { user, demoToolsEnabled } = useAuth();
+  const [list, setList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
   const [offers, setOffers] = useState({});
-  const refresh = () => setList(requestsForUser(user.id));
   const S = BUYBACK_STATUS;
 
-  const act = (id, patch, after) => {
-    const r = updateRequest(id, patch);
-    after?.(r);
-    refresh();
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    fetchBuybacks()
+      .then((rows) => { if (active) setList(rows); })
+      .catch((err) => { if (active) setError(err?.message || 'Không thể tải danh sách yêu cầu thu mua.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user.id]);
+
+  const act = async (id, action, cancelReason) => {
+    setBusyId(id);
+    setError('');
+    try {
+      const updated = await actBuyback(id, action, cancelReason);
+      setList((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      setError(err?.message || 'Không thể cập nhật yêu cầu.');
+    } finally {
+      setBusyId('');
+    }
   };
 
-  // Mô phỏng phía Soil Sách (bản demo không có trang quản trị).
-  const adminNext = (r) => {
-    if (r.status === S.NEW) return act(r.id, { status: S.REVIEWING });
-    if (r.status === S.REVIEWING) {
-      const pts = parseInt(offers[r.id], 10);
-      if (!pts || pts < 1) return setOffers({ ...offers, [`${r.id}-err`]: true });
-      return act(r.id, { status: S.QUOTED, offerPoints: pts });
-    }
-    if (r.status === S.ACCEPTED) return act(r.id, { status: S.RECEIVED });
-    if (r.status === S.RECEIVED) return act(r.id, { status: S.DONE }, (u) => addPoints(u.offerPoints, `Thu mua hoàn tất: ${u.title} (${u.id})`));
-    return undefined;
-  };
   const adminLabel = { [S.NEW]: 'Bắt đầu xem xét', [S.REVIEWING]: 'Gửi báo giá', [S.ACCEPTED]: 'Xác nhận đã nhận sách', [S.RECEIVED]: 'Hoàn tất và cộng điểm' };
 
   return (
     <>
       <h2>Bán lại sách</h2>
-      {list.length === 0 ? (
+      {error && <p className="field__error" role="alert">{error}</p>}
+      {loading ? (
+        <p className="muted">Đang tải danh sách yêu cầu...</p>
+      ) : list.length === 0 ? (
         <>
           <p className="muted">Bạn chưa có hoạt động nào. Đọc xong một cuốn sách là bạn có thể chia sẻ cảm nhận ngay.</p>
           <Link className="btn btn--primary" to="/ban-lai-sach">Gửi sách bán lại</Link>
@@ -410,18 +470,27 @@ export function BuybackRequests() {
         <div style={{ display: 'grid', gap: 16 }}>
           {list.map((r) => {
             const closed = [S.REJECTED, S.DONE, S.CANCELLED].includes(r.status);
-            const canCancel = [S.NEW, S.REVIEWING, S.QUOTED].includes(r.status);
+            const canCancel = ![S.DONE, S.REJECTED, S.CANCELLED].includes(r.status);
+            const busy = busyId === r.id;
             return (
               <article key={r.id} className="panel" style={{ margin: 0 }}>
                 <div className="section-head" style={{ marginBottom: 6 }}>
                   <div>
                     <h3 style={{ margin: 0 }}>{r.title}</h3>
-                    <div className="small muted">{r.author} · {r.quantity} cuốn · {r.condition} · {r.id} · gửi {formatDate(r.createdAt)}</div>
+                    <div className="small muted">{r.author} · {r.quantity} cuốn · {r.condition} · {r.code || r.id} · gửi {formatDate(r.createdAt)}</div>
                   </div>
                   <span className={`status-pill${closed ? ' closed' : ''}`}>{r.status}</span>
                 </div>
                 <p className="small" style={{ margin: '6px 0' }}>{STATUS_HELP[r.status]}{r.status === S.CANCELLED && r.cancelReason && <> Lý do: {r.cancelReason}</>}</p>
                 <p className="small muted" style={{ margin: 0 }}>Hình thức giao sách: {deliveryLabel(r.delivery)}</p>
+
+                {Array.isArray(r.photos) && r.photos.some((p) => typeof p === 'string' && p.startsWith('/api/media/')) && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                    {r.photos.filter((p) => typeof p === 'string' && p.startsWith('/api/media/')).map((src, idx) => (
+                      <img key={src} src={src} alt={`Ảnh thu mua ${idx + 1}`} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+                    ))}
+                  </div>
+                )}
 
                 {r.offerPoints != null && (
                   <p style={{ margin: '10px 0 0' }}>Đề xuất thu mua: <strong className="ok-text">{r.offerPoints} Điểm Xanh</strong></p>
@@ -429,15 +498,15 @@ export function BuybackRequests() {
 
                 {r.status === S.QUOTED && (
                   <div className="cta-row" style={{ margin: '12px 0 0' }}>
-                    <button className="btn btn--primary btn--small" onClick={() => act(r.id, { status: S.ACCEPTED })}>Chấp nhận</button>
-                    <button className="btn btn--small" onClick={() => act(r.id, { status: S.REJECTED })}>Từ chối</button>
+                    <button className="btn btn--primary btn--small" disabled={busy} onClick={() => act(r.id, 'accept')}>Chấp nhận</button>
+                    <button className="btn btn--small" disabled={busy} onClick={() => act(r.id, 'reject')}>Từ chối</button>
                   </div>
                 )}
                 {canCancel && (
-                  <button className="link-btn small" style={{ marginTop: 10 }} onClick={() => window.confirm('Hủy yêu cầu bán lại sách này?') && act(r.id, { status: S.CANCELLED, cancelReason: 'Người bán hủy yêu cầu.' })}>Hủy yêu cầu</button>
+                  <button className="link-btn small" style={{ marginTop: 10 }} disabled={busy} onClick={() => window.confirm('Hủy yêu cầu bán lại sách này?') && act(r.id, 'cancel', 'Người bán hủy yêu cầu.')}>Hủy yêu cầu</button>
                 )}
 
-                {adminLabel[r.status] && (
+                {demoToolsEnabled && adminLabel[r.status] && (
                   <div className="demo-box" style={{ marginTop: 14 }}>
                     <p className="small" style={{ margin: 0 }}><DemoTag /> Mô phỏng phía Soil Sách cập nhật trạng thái.</p>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -446,7 +515,7 @@ export function BuybackRequests() {
                           aria-label="Điểm đề xuất (demo)" aria-invalid={Boolean(offers[`${r.id}-err`])}
                           value={offers[r.id] || ''} onChange={(e) => setOffers({ ...offers, [r.id]: e.target.value, [`${r.id}-err`]: false })} />
                       )}
-                      <button className="btn btn--small" onClick={() => adminNext(r)}>{adminLabel[r.status]}</button>
+                      <button type="button" className="btn btn--small" disabled title="Sẽ nối API /api/demo ở T08">{adminLabel[r.status]}</button>
                     </div>
                   </div>
                 )}

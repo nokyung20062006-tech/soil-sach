@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import { Avatar, ConfirmDialog, Icon } from '../components/ui.jsx';
@@ -9,6 +9,7 @@ import { useCart } from '../lib/cart.jsx';
 import { CATEGORIES } from '../lib/constants.js';
 import { formatDate, formatMoney } from '../lib/format.js';
 import { fetchMyOrders, isValidPhone, orderStatusLabel } from '../lib/orders.js';
+import { usePollSync } from '../lib/sync.js';
 import { BuybackRequests } from './SellBack.jsx';
 import { HiddenNotice, PostComposer, TypeTag } from '../components/Community.jsx';
 import { deletePost, postsByAuthor, refreshCommunity, useCommunity } from '../lib/community.js';
@@ -244,7 +245,7 @@ function Points() {
 }
 
 // Đơn hàng của tôi
-function Orders() {
+function Orders({ syncTick = 0 }) {
   const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -259,7 +260,7 @@ function Orders() {
       .catch((err) => { if (active) setError(err?.message || 'Không thể tải danh sách đơn hàng.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user.id]);
+  }, [user.id, syncTick]);
 
   return (
     <>
@@ -514,9 +515,16 @@ function MyPosts() {
 
 export default function Account() {
   const { section } = useParams();
-  const { user, authReady, requireLogin } = useAuth();
+  const { user, authReady, requireLogin, refresh } = useAuth();
   const navigate = useNavigate();
   const [dirty, setDirty] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
+
+  const onSync = useCallback(() => {
+    setSyncTick((t) => t + 1);
+    refresh();
+  }, [refresh]);
+  usePollSync(['orders', 'buybacks'], onSync);
 
   // Chưa đăng nhập: mở modal đăng nhập sau khi đã kiểm tra phiên xong.
   useEffect(() => {
@@ -562,8 +570,8 @@ export default function Account() {
   const content = {
     'ho-so': <Profile setDirty={setDirty} />,
     'diem-xanh': <Points />,
-    'don-hang': <Orders />,
-    'ban-lai-sach': <BuybackRequests />,
+    'don-hang': <Orders syncTick={syncTick} />,
+    'ban-lai-sach': <BuybackRequests syncTick={syncTick} />,
     'bai-dang': <MyPosts />,
     'yeu-thich': <Favorites />,
     'dia-chi': <Addresses />,

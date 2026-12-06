@@ -3,6 +3,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { CATEGORIES } from '../lib/constants.js';
 import { useCart } from '../lib/cart.jsx';
 import { Avatar, Icon, Value } from './ui.jsx';
+import { api } from '../lib/api.js';
+import { refreshBooks } from '../lib/books.js';
+import { refreshCommunity } from '../lib/community.js';
 import { resetDemoData } from '../lib/orders.js';
 import { pointsBalance, useAuth } from '../lib/auth.jsx';
 import LoginModal from './LoginModal.jsx';
@@ -133,6 +136,29 @@ function Header() {
 }
 
 function Footer() {
+  const { demoToolsEnabled, refresh } = useAuth();
+  const { clear: clearCart } = useCart();
+  const navigate = useNavigate();
+  const [resetting, setResetting] = useState(false);
+
+  const handleReset = async () => {
+    if (!window.confirm('Xóa giỏ hàng, đơn hàng, dữ liệu phát sinh và trả các cuốn sách về trạng thái ban đầu?')) {
+      return;
+    }
+    setResetting(true);
+    try {
+      await api('/api/demo/reset', { method: 'POST' });
+      resetDemoData();
+      clearCart();
+      await Promise.all([refreshBooks(), refreshCommunity(), refresh()]);
+      navigate('/');
+    } catch (err) {
+      window.alert(err?.message || 'Không thể đặt lại dữ liệu demo.');
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
     <footer className="footer">
       <div className="container">
@@ -171,19 +197,21 @@ function Footer() {
           </div>
         </div>
         <div className="footer__bottom">
-          © {new Date().getFullYear()} Soil Sách · Website demo, mọi giao dịch đều là mô phỏng.{' '}
-          <button
-            className="link-btn"
-            style={{ color: 'inherit', fontSize: 'inherit' }}
-            onClick={() => {
-              if (window.confirm('Xóa giỏ hàng, đơn hàng, tài khoản demo và trả các cuốn đã bán về trạng thái ban đầu?')) {
-                resetDemoData();
-                window.location.href = '/';
-              }
-            }}
-          >
-            Đặt lại dữ liệu demo
-          </button>
+          © {new Date().getFullYear()} Soil Sách · Sách cũ, chuyện mới.
+          {demoToolsEnabled && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                className="link-btn"
+                style={{ color: 'inherit', fontSize: 'inherit' }}
+                disabled={resetting}
+                onClick={handleReset}
+              >
+                {resetting ? 'Đang đặt lại...' : 'Đặt lại dữ liệu demo'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </footer>

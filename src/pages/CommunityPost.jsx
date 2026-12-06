@@ -1,5 +1,5 @@
 // Chi tiết bài đăng – docs/page-specs.md mục 3.5 (phần "Chi tiết bài đăng") và 3.6.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   CommentSection,
@@ -17,6 +17,7 @@ import {
 import { BookImage, ConfirmDialog, Icon } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { deletePost, fetchPostDetail, useCommunity } from '../lib/community.js';
+import { usePollSync } from '../lib/sync.js';
 
 function Gallery({ images = [], title = '' }) {
   const [active, setActive] = useState(0);
@@ -72,6 +73,11 @@ export default function CommunityPost() {
       active = false;
     };
   }, [postId, user?.id]);
+
+  const onSync = useCallback(() => {
+    fetchPostDetail(postId).catch(() => {});
+  }, [postId]);
+  usePollSync(['community'], onSync);
 
   useEffect(() => {
     if (hash === '#binh-luan' && post) document.getElementById('binh-luan')?.scrollIntoView();

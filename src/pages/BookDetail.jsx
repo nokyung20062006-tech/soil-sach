@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import ComingSoon from './ComingSoon.jsx';
@@ -10,6 +10,7 @@ import { useCart } from '../lib/cart.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import ReviewForm from '../components/ReviewForm.jsx';
 import { discountPercent, formatMoney } from '../lib/format.js';
+import { usePollSync } from '../lib/sync.js';
 
 // Trang chi tiết sách – docs/product.md mục 6.
 const GALLERY_LABELS = ['Ảnh bìa trước', 'Ảnh vết hư / ruột', 'Ảnh bìa sau'];
@@ -49,6 +50,15 @@ export default function BookDetail() {
       });
     return () => { cancelled = true; };
   }, [slug]);
+
+  const reloadBook = useCallback(() => {
+    api(`/api/books/${encodeURIComponent(slug)}`)
+      .then((data) => {
+        if (data?.book) setLiveDetail({ slug, ...data });
+      })
+      .catch(() => {});
+  }, [slug]);
+  usePollSync(['books', 'reviews'], reloadBook);
 
   useEffect(() => {
     if (!toast) return undefined;

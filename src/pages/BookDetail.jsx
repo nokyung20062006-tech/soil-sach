@@ -1,0 +1,203 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import BookCard from '../components/BookCard.jsx';
+import ComingSoon from './ComingSoon.jsx';
+import { BookImage, ConditionBadge, SoldBadge, Value } from '../components/ui.jsx';
+import { bookBySlug, relatedBooks } from '../lib/books.js';
+import { SHIPPING_FEE, categoryByName } from '../lib/constants.js';
+import { useCart } from '../lib/cart.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import ReviewForm from '../components/ReviewForm.jsx';
+import { discountPercent, formatMoney } from '../lib/format.js';
+
+// Trang chi tiết sách – docs/product.md mục 6.
+const GALLERY_LABELS = ['Ảnh bìa trước', 'Ảnh vết hư / ruột', 'Ảnh bìa sau'];
+const CHECKLIST = [
+  ['yellowing', 'Ố vàng'],
+  ['markings', 'Ghi chú, gạch chân'],
+  ['coverTear', 'Rách bìa'],
+  ['clearPrint', 'Chữ in rõ ràng, không mất chữ'],
+  ['missingPages', 'Mất trang'],
+];
+
+export default function BookDetail() {
+  const { slug } = useParams();
+  const book = bookBySlug(slug);
+  const cart = useCart();
+  const { user, requireLogin, toggleFavorite } = useAuth();
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewSent, setReviewSent] = useState(false);
+  const navigate = useNavigate();
+  const [toast, setToast] = useState(null);
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    setActive(0);
+    setToast(null);
+    setReviewing(false);
+    setReviewSent(false);
+  }, [slug]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  if (!book) return <ComingSoon title="Không tìm thấy sách" />;
+
+  const sold = !book.available;
+  const isFav = Boolean(user?.favorites.includes(book.sku));
+  const mainCat = categoryByName(book.categories[0]);
+  const slots = book.photos.length ? book.photos : GALLERY_LABELS.map((label, i) => ({ label, src: i === 0 ? book.cover : null }));
+  const hasRealPhotos = book.photos.length > 0 || Boolean(book.cover);
+
+  const addToCart = () => {
+    const r = cart.add(book);
+    setToast(r === 'exists' ? 'Cuốn này đã có trong giỏ của bạn rồi nhé.' : 'Đã thêm sách vào giỏ hàng của bạn!');
+  };
+  const buyNow = () => {
+    cart.add(book);
+    navigate('/thanh-toan');
+  };
+
+  const details = [
+    ['Tên sách', book.title],
+    ['Tác giả', book.author],
+    book.translator && ['Dịch giả', book.translator],
+    ['Nhà xuất bản', book.publisher],
+    ['Năm xuất bản', book.year],
+    ['Số trang', book.pages],
+    ['Kích thước', book.size],
+    ['Loại bìa', book.binding],
+    ['Ngôn ngữ', book.language],
+    book.isbn && ['ISBN', book.isbn],
+    book.originalTitle && book.originalTitle !== book.title && ['Tên gốc', book.originalTitle],
+    ['Mã sách', book.sku],
+  ].filter(Boolean);
+
+  return (
+    <div className="container">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link to="/">Trang chủ</Link><span>›</span>
+        <Link to={`/${mainCat.slug}`}>{mainCat.name}</Link><span>›</span>
+        <span>{book.title}</span>
+      </nav>
+
+      <div className="pdp">
+        <div className="pdp__gallery">
+          <div className="pdp__main">
+            {book.photos.length
+              ? <BookImage src={slots[active]} title={book.title} />
+              : <BookImage src={slots[active].src} title={book.title} label={slots[active].label} />}
+            {sold && <SoldBadge className="pdp__sold" />}
+          </div>
+          <div className="pdp__thumbs">
+            {slots.map((s, i) => (
+              <button key={i} className={`pdp__thumb${i === active ? ' active' : ''}`} onClick={() => setActive(i)} aria-label={`Xem ảnh ${i + 1}`}>
+                {book.photos.length ? <BookImage src={s} title={book.title} /> : <BookImage src={s.src} title="" label={s.label} />}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="pdp__info">
+          <h1 style={{ marginBottom: 4 }}>{book.title}</h1>
+          <p style={{ margin: 0 }}>
+            <Link to={`/tim-kiem?tu-khoa=${encodeURIComponent(book.author)}`}>{book.author}</Link>
+          </p>
+          <p className="small muted">
+            {book.categories.join(', ')} · <Value v={book.publisher} /> · <Value v={book.year} />
+          </p>
+
+          <div className="cond-box">
+            <ConditionBadge condition={book.condition} />
+            <ul className="cond-list">
+              {CHECKLIST.map(([key, label]) => (
+                <li key={key}><span>{label}</span><strong>{book.checklist ? book.checklist[key] : <span className="tbd">[TBD]</span>}</strong></li>
+              ))}
+            </ul>
+            <p className="small" style={{ margin: 0 }}><strong>Ghi chú của người bán:</strong> <Value v={book.sellerNote} /></p>
+          </div>
+
+          <div className="pdp__price">
+            <span className="price" style={{ fontSize: '1.75rem' }}>{formatMoney(book.price)}</span>
+            <span className="price-old">{formatMoney(book.coverPrice)}</span>
+            <span className="badge badge--new">-{discountPercent(book)}%</span>
+          </div>
+          <p className="small" style={{ margin: '4px 0 0' }}>Lý do giá: <Value v={book.priceReason} /></p>
+
+          {sold ? (
+            <p style={{ marginTop: 20 }}><SoldBadge /> <span className="muted small">Cuốn này đã có người đọc tiếp theo.</span></p>
+          ) : (
+            <>
+              <p className="stock" style={{ marginTop: 16, fontWeight: 600 }}>Còn 1 cuốn duy nhất</p>
+              <div className="pdp__actions">
+                <button className="btn btn--primary" onClick={buyNow}>Mua ngay</button>
+                <button className="btn" onClick={addToCart}>Thêm vào giỏ</button>
+                <button
+                  className={`btn fav-btn${isFav ? ' on' : ''}`}
+                  aria-label={isFav ? 'Bỏ khỏi yêu thích' : 'Lưu vào yêu thích'}
+                  aria-pressed={isFav}
+                  title={isFav ? 'Bỏ khỏi yêu thích' : 'Lưu vào yêu thích'}
+                  onClick={() => requireLogin((u) => {
+                    // Đã đăng nhập: bật/tắt. Vừa đăng nhập xong: lưu luôn nếu chưa có (làm tiếp hành động đang dở).
+                    if (user || !u.favorites.includes(book.sku)) toggleFavorite(book.sku);
+                  })}
+                >
+                  {isFav ? '♥' : '♡'}
+                </button>
+              </div>
+              <p className="small muted">{hasRealPhotos ? 'Ảnh là ảnh thật của đúng cuốn bạn nhận.' : 'Ảnh minh họa, sẽ cập nhật ảnh thật'}</p>
+            </>
+          )}
+        </div>
+      </div>
+
+      <section className="pdp__section">
+        <h2>Thông tin sách</h2>
+        <table className="spec-table">
+          <tbody>
+            {details.map(([k, v]) => <tr key={k}><th>{k}</th><td><Value v={v} /></td></tr>)}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="pdp__section">
+        <h2>Chính sách</h2>
+        <div className="info-grid info-grid--3">
+          <div className="info-box"><h3>Đổi trả</h3><p className="small muted" style={{ margin: 0 }}>Đổi trả trong <span className="tbd">[TBD: xác nhận 3 ngày]</span> nếu sách khác mô tả.</p></div>
+          <div className="info-box"><h3>Vận chuyển</h3><p className="small muted" style={{ margin: 0 }}>Đóng gói chống ẩm, gửi trong <span className="tbd">[TBD: xác nhận 1–2 ngày làm việc]</span>, phí đồng giá {formatMoney(SHIPPING_FEE)}.</p></div>
+          <div className="info-box"><h3>Cam kết mô tả</h3><p className="small muted" style={{ margin: 0 }}>Tình trạng ghi rõ từng lỗi.</p></div>
+        </div>
+      </section>
+
+      <section className="pdp__section">
+        <h2>Đánh giá từ người đọc</h2>
+        <p className="muted">Chưa có đánh giá nào. Bạn đọc xong cuốn này thì chia sẻ cảm nhận nhé.</p>
+        {reviewSent ? (
+          <p className="ok-text" role="status">Cảm ơn bạn! Đánh giá đang chờ Soil Sách duyệt, Điểm Xanh sẽ được cộng sau khi duyệt.</p>
+        ) : reviewing && user ? (
+          <ReviewForm book={book} user={user} onDone={() => { setReviewing(false); setReviewSent(true); }} onCancel={() => setReviewing(false)} />
+        ) : (
+          <button className="btn btn--primary btn--small" onClick={() => requireLogin(() => setReviewing(true))}>Viết đánh giá</button>
+        )}
+      </section>
+
+      <section className="pdp__section">
+        <h2>Sách liên quan</h2>
+        <div className="book-grid">
+          {relatedBooks(book).map((b) => <BookCard key={b.id} book={b} />)}
+        </div>
+      </section>
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast}</span>
+          <button className="btn btn--small" onClick={() => setToast(null)}>Tiếp tục mua sắm</button>
+          <Link className="btn btn--small btn--primary" to="/gio-hang">Xem giỏ hàng</Link>
+        </div>
+      )}
+    </div>
+  );
+}

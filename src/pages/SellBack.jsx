@@ -1,0 +1,460 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { DemoTag, Icon, RichText, Value } from '../components/ui.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
+import { formatDate } from '../lib/format.js';
+import {
+  BUYBACK_STATUS, DELIVERY_METHODS, STATUS_HELP, clearDraft, createRequest, deliveryLabel, loadDraft, requestsForUser, saveDraft, updateRequest,
+} from '../lib/buyback.js';
+
+// Bán lại sách cũ – docs/page-specs.md mục 1.
+const PHOTO_LABELS = ['Bìa trước', 'Bìa sau', 'Gáy', 'Ruột', 'Vết hư', 'Ảnh thêm', 'Ảnh thêm', 'Ảnh thêm'];
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+const BENEFITS = [
+  ['leaf', 'Nhận Điểm Xanh để mua sách mới'],
+  ['check', 'Quy trình rõ ràng từng bước'],
+  ['shield', 'Sách được kiểm tra tình trạng trước khi nhận giá'],
+];
+
+const STEPS = [
+  'Gửi thông tin sách (form bên dưới)',
+  'Soil Sách xem xét và báo giá',
+  'Bạn chấp nhận hoặc từ chối',
+  'Gửi sách theo hình thức đã chọn',
+  'Soil Sách kiểm tra và hoàn tất, cộng điểm',
+];
+
+const FAQ = [
+  ['Soil Sách trả giá dựa trên gì?', 'Thể loại, tác giả, tên sách, tình trạng thực tế và nhu cầu hiện tại. Không có bảng giá cố định. [TBD: xác nhận nội dung]'],
+  ['Tôi có thể từ chối đề xuất không?', 'Có. Từ chối không mất điểm và không mất phí.'],
+  ['Sách không được nhận thì sao?', 'Soil Sách thông báo lý do và cách xử lý tiếp theo. [TBD: xác nhận có trả lại sách không và ai chịu phí]'],
+  ['Điểm Xanh nhận được khi nào?', 'Khi trạng thái Hoàn tất. Điểm có hạn 12 tháng theo Điều khoản mục 8.'],
+  ['Có đổi sách lấy sách không?', 'Có thể đổi bằng điểm Xanh để mua sách trong shop. Không đổi lấy tiền mặt (theo Điều khoản mục 8).'],
+];
+
+const CHECKS = [
+  ['yellowing', 'Ố vàng', ['Không', 'Nhẹ', 'Nhiều']],
+  ['markings', 'Ghi chú, gạch chân', ['Không', 'Có']],
+  ['coverTear', 'Rách bìa', ['Không', 'Có']],
+  ['missingPages', 'Mất trang', ['Không', 'Có']],
+];
+
+const EMPTY = {
+  title: '', author: '', publisher: '', year: '', isbn: '', categories: [], quantity: '1',
+  condition: '', yellowing: 'Không', markings: 'Không', coverTear: 'Không', missingPages: 'Không', note: '',
+  photos: [], delivery: '',
+};
+
+function validate(f) {
+  const e = {};
+  if (!f.title.trim()) e.title = 'Vui lòng nhập tên sách.';
+  else if (f.title.trim().length > 120) e.title = 'Tên sách tối đa 120 ký tự.';
+  if (!f.author.trim()) e.author = 'Vui lòng nhập tác giả.';
+  if (f.year && !/^\d{4}$/.test(f.year)) e.year = 'Năm xuất bản gồm 4 chữ số.';
+  if (f.isbn && !/^[A-Za-z0-9]+$/.test(f.isbn)) e.isbn = 'ISBN chỉ nhập chữ và số.';
+  if (f.categories.length < 1) e.categories = 'Vui lòng chọn 1 đến 2 thể loại.';
+  const q = Number(f.quantity);
+  if (!f.quantity || !Number.isInteger(q) || q < 1) e.quantity = 'Vui lòng nhập số lượng từ 1 cuốn.';
+  else if (q > 50) e.quantity = 'Lô lớn hơn 50 cuốn, vui lòng liên hệ Soil Sách';
+  if (!f.condition) e.condition = 'Vui lòng chọn mức độ tình trạng.';
+  if (f.note.length > 300) e.note = 'Ghi chú tối đa 300 ký tự.';
+  if (f.photos.length < 3) e.photos = 'Vui lòng thêm ít nhất 3 ảnh: bìa trước, bìa sau, gáy...';
+  if (!f.delivery) e.delivery = 'Vui lòng chọn hình thức giao sách.';
+  return e;
+}
+
+function SellForm() {
+  const { user, requireLogin } = useAuth();
+  const [form, setForm] = useState(EMPTY);
+  const [errors, setErrors] = useState({});
+  const [notice, setNotice] = useState(null);
+  const [sent, setSent] = useState(null);
+  const loadedFor = useRef(null);
+
+  // Đăng nhập thì khôi phục nháp (nếu form còn trống).
+  useEffect(() => {
+    if (!user || loadedFor.current === user.id) return;
+    loadedFor.current = user.id;
+    const draft = loadDraft(user.id);
+    if (draft && JSON.stringify(form) === JSON.stringify(EMPTY)) {
+      setForm({ ...EMPTY, ...draft });
+      setNotice('Đã mở lại bản nháp bạn lưu trước đó.');
+    }
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => ({ ...e, [k]: undefined }));
+    setNotice(null);
+  };
+
+  const addPhotos = (files) => {
+    const list = [...files];
+    const bad = list.find((f) => !['image/jpeg', 'image/png'].includes(f.type) || f.size > MAX_PHOTO_BYTES);
+    if (bad) return setErrors((e) => ({ ...e, photos: 'Mỗi ảnh tối đa 5MB, định dạng JPG hoặc PNG.' }));
+    // Bản demo chỉ lưu tên ảnh (localStorage không đủ chỗ cho ảnh thật).
+    const next = [...form.photos, ...list.map((f) => ({ name: f.name }))].slice(0, 8);
+    set('photos', next);
+    return undefined;
+  };
+
+  const useDemoPhotos = () => set('photos', [...form.photos, ...[0, 1, 2].map(() => ({ name: null, demo: true }))].slice(0, Math.max(3, form.photos.length)));
+
+  const submit = (e) => {
+    e.preventDefault();
+    const err = validate(form);
+    setErrors(err);
+    if (Object.keys(err).length) {
+      const first = Object.keys(err)[0];
+      document.getElementById(`sb-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    // Chưa đăng nhập: mở modal, giữ nguyên dữ liệu đã nhập; đăng nhập xong bấm gửi lại.
+    if (!user) {
+      requireLogin(() => setNotice('Bạn đã đăng nhập. Kiểm tra lại thông tin và bấm "Gửi yêu cầu".'));
+      return;
+    }
+    const clean = { ...form, title: form.title.trim(), author: form.author.trim(), publisher: form.publisher.trim(), quantity: Number(form.quantity), note: form.note.trim() };
+    const req = createRequest(user.id, clean);
+    clearDraft(user.id);
+    setForm(EMPTY);
+    setSent(req);
+  };
+
+  const draft = () => {
+    if (!user) {
+      requireLogin(() => setNotice('Bạn đã đăng nhập. Bấm "Lưu nháp" lần nữa để lưu.'));
+      return;
+    }
+    saveDraft(user.id, form);
+    setNotice('Đã lưu nháp. Bạn có thể quay lại hoàn thiện sau.');
+  };
+
+  if (sent) {
+    return (
+      <div className="panel success-panel" role="status">
+        <span className="success-head__icon"><Icon name="check" /></span>
+        <p style={{ fontSize: '1.05rem' }}>
+          Đã gửi yêu cầu bán lại sách. Soil Sách sẽ báo giá trong <Value v="[TBD: số ngày]" /> ngày làm việc. Bạn theo dõi tại Tài khoản → Bán lại sách.
+        </p>
+        <div className="cta-row" style={{ justifyContent: 'center', marginBottom: 0 }}>
+          <Link to="/tai-khoan/ban-lai-sach" className="btn btn--primary">Xem yêu cầu của tôi</Link>
+          <button className="btn" onClick={() => setSent(null)}>Gửi thêm sách khác</button>
+        </div>
+      </div>
+    );
+  }
+
+  const fieldErr = (k) => errors[k] && <p className="field__error" role="alert">{errors[k]}</p>;
+  const text = (k, label, props = {}) => (
+    <div className={`field${errors[k] ? ' field--error' : ''}`}>
+      <label htmlFor={`sb-${k}`}>{label}</label>
+      <input id={`sb-${k}`} className="input" value={form[k]} onChange={(e) => set(k, e.target.value)} aria-invalid={Boolean(errors[k])} {...props} />
+      {fieldErr(k)}
+    </div>
+  );
+
+  return (
+    <form onSubmit={submit} noValidate className="sell-form">
+      {!user && (
+        <div className="alert alert--info" style={{ marginTop: 0 }}>
+          Bạn cần đăng nhập để gửi yêu cầu. <button type="button" className="link-btn" onClick={() => requireLogin()}>Đăng nhập</button> – thông tin đã nhập vẫn được giữ nguyên.
+        </div>
+      )}
+
+      <section className="panel">
+        <h3>Thông tin sách</h3>
+        <div className="form-grid">
+          <div className="form-grid__full">{text('title', 'Tên sách *', { maxLength: 120 })}</div>
+          {text('author', 'Tác giả *')}
+          {text('publisher', 'Nhà xuất bản')}
+          {text('year', 'Năm xuất bản', { inputMode: 'numeric', maxLength: 4, placeholder: 'Ví dụ: 2018' })}
+          {text('isbn', 'ISBN', { maxLength: 17 })}
+          <div className={`field${errors.quantity ? ' field--error' : ''}`}>
+            <label htmlFor="sb-quantity">Số lượng cuốn *</label>
+            <input id="sb-quantity" className="input" type="number" min={1} max={50} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} aria-invalid={Boolean(errors.quantity)} />
+            {errors.quantity ? fieldErr('quantity') : <p className="small muted" style={{ margin: '4px 0 0' }}>Từ 1 đến 50 cuốn mỗi lần gửi.</p>}
+          </div>
+        </div>
+        <fieldset className="filter-group" id="sb-categories" style={{ marginTop: 12 }}>
+          <legend>Thể loại * <span className="muted small" style={{ fontWeight: 400 }}>(chọn 1 đến 2)</span></legend>
+          <div className="chips">
+            {CATEGORIES.map((c) => {
+              const on = form.categories.includes(c.name);
+              const full = !on && form.categories.length >= 2;
+              return (
+                <button type="button" key={c.slug} className={`chip${on ? ' active' : ''}`} aria-pressed={on} disabled={full} style={full ? { opacity: 0.45 } : undefined}
+                  onClick={() => set('categories', on ? form.categories.filter((x) => x !== c.name) : [...form.categories, c.name])}>
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+          {fieldErr('categories')}
+        </fieldset>
+      </section>
+
+      <section className="panel">
+        <h3>Tình trạng <span className="muted small" style={{ fontWeight: 400 }}>(bạn tự khai, Soil Sách kiểm tra lại)</span></h3>
+        <fieldset className="filter-group" id="sb-condition" style={{ borderTop: 'none', paddingTop: 0 }}>
+          <legend>Mức độ *</legend>
+          <div className="cond-options">
+            {CONDITIONS.map((c) => (
+              <label key={c.name} className={`option${form.condition === c.name ? ' option--selected' : ''}`}>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <input type="radio" name="sb-condition" checked={form.condition === c.name} onChange={() => set('condition', c.name)} />
+                  <span><strong>{c.name}</strong> <span className="cond-dots" aria-hidden="true">{c.icon}</span><br /><span className="small muted">{c.meaning}</span></span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {fieldErr('condition')}
+        </fieldset>
+        <div className="check-grid">
+          {CHECKS.map(([k, label, opts]) => (
+            <fieldset key={k} className="seg">
+              <legend>{label}</legend>
+              {opts.map((o) => (
+                <label key={o} className={form[k] === o ? 'on' : ''}>
+                  <input type="radio" name={`sb-${k}`} checked={form[k] === o} onChange={() => set(k, o)} />
+                  {o}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        <div className={`field${errors.note ? ' field--error' : ''}`} style={{ marginTop: 14 }}>
+          <label htmlFor="sb-note">Ghi chú thêm</label>
+          <textarea id="sb-note" className="input" rows={2} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} />
+          <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{form.note.length}/300</p>
+        </div>
+      </section>
+
+      <section className="panel" id="sb-photos">
+        <h3>Ảnh <span className="muted small" style={{ fontWeight: 400 }}>(tối thiểu 3, tối đa 8 · JPG/PNG, mỗi ảnh tối đa 5MB)</span></h3>
+        <div className="photo-grid">
+          {PHOTO_LABELS.map((label, i) => {
+            const p = form.photos[i];
+            return (
+              <div key={i} className={`photo-slot${p ? ' filled' : ''}`}>
+                {p ? (
+                  <>
+                    <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">{p.demo ? 'Ảnh minh họa' : p.name}</span></div>
+                    <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => set('photos', form.photos.filter((_, j) => j !== i))}>×</button>
+                  </>
+                ) : (
+                  <div className="img-placeholder"><span className="small muted">{label}</span></div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="cta-row" style={{ margin: '14px 0 0' }}>
+          <label className="btn btn--small" style={{ cursor: 'pointer' }}>
+            Chọn ảnh
+            <input type="file" accept="image/jpeg,image/png" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} disabled={form.photos.length >= 8} />
+          </label>
+          {form.photos.length < 3 && <button type="button" className="btn btn--small" onClick={useDemoPhotos}>Dùng ảnh minh họa <DemoTag /></button>}
+        </div>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>Bản demo chỉ ghi lại tên ảnh, không tải ảnh lên máy chủ.</p>
+        {fieldErr('photos')}
+      </section>
+
+      <section className="panel" id="sb-delivery">
+        <h3>Hình thức giao sách</h3>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {DELIVERY_METHODS.map((d) => (
+            <label key={d.value} className={`option${form.delivery === d.value ? ' option--selected' : ''}`} style={d.disabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
+              <span style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <input type="radio" name="sb-delivery" disabled={d.disabled} checked={form.delivery === d.value} onChange={() => set('delivery', d.value)} style={{ marginTop: 3 }} />
+                <span>{d.label} {d.tbd && <span className="tbd">{d.tbd}</span>}{d.note && <><br /><span className="small muted">{d.note}</span></>}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {fieldErr('delivery')}
+      </section>
+
+      <div className="panel points-estimate">
+        <strong>Điểm Xanh ước tính</strong>
+        <p className="small muted" style={{ margin: '4px 0 0' }}>
+          {form.condition
+            ? <>Ước tính: <span className="tbd">[TBD: quy tắc tính điểm]</span>. Điểm chính thức do Soil Sách xác nhận.</>
+            : 'Điểm ước tính sẽ hiện sau khi bạn nhập tình trạng. Điểm chính thức do Soil Sách xác nhận.'}
+        </p>
+      </div>
+
+      {notice && <p className="ok-text" role="status">{notice}</p>}
+      <div className="cta-row">
+        <button type="submit" className="btn btn--primary">Gửi yêu cầu</button>
+        <button type="button" className="btn" onClick={draft}>Lưu nháp</button>
+      </div>
+    </form>
+  );
+}
+
+export default function SellBack() {
+  const scrollToForm = () => document.getElementById('form-gui-sach')?.scrollIntoView({ behavior: 'smooth' });
+  return (
+    <>
+      <section className="hero hero--short">
+        <div className="container hero__inner">
+          <h1>Bán lại sách cũ cho Soil Sách</h1>
+          <p>Sách đã đọc xong không cần nằm yên trên kệ. Soil Sách nhận lại, kiểm tra và đưa đến người đọc tiếp theo.</p>
+          <button className="btn btn--primary" onClick={scrollToForm}>Gửi sách ngay</button>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container">
+          <div className="info-grid info-grid--3">
+            {BENEFITS.map(([icon, text]) => (
+              <div key={text} className="info-box why-item">
+                <span className="why-item__icon"><Icon name={icon} /></span>
+                <h3 style={{ margin: 0 }}>{text}</h3>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section section--sand">
+        <div className="container">
+          <h2>Các bước</h2>
+          <ol className="h-steps">
+            {STEPS.map((s, i) => (
+              <li key={s}><span className="steps__num">{i + 1}</span><span>{s}</span></li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container">
+          <h2>Loại sách nhận và không nhận</h2>
+          <div className="info-grid info-grid--2">
+            <div className="info-box"><h3 className="ok-text">Nhận</h3><p style={{ margin: 0 }}>Sách còn đọc được, đủ trang, bìa không rách lớn.</p></div>
+            <div className="info-box"><h3 style={{ color: 'var(--burgundy)' }}>Không nhận</h3><p style={{ margin: 0 }}>Sách ẩm mốc, mất trang, sách có ghi chú quá nhiều, sách lậu hoặc in không rõ nguồn.</p></div>
+          </div>
+          <p className="small"><span className="tbd">[TBD: xác nhận danh mục nhận và từ chối]</span></p>
+        </div>
+      </section>
+
+      <section className="section section--sand" id="form-gui-sach" style={{ scrollMarginTop: 72 }}>
+        <div className="container" style={{ maxWidth: 900 }}>
+          <h2>Gửi thông tin sách</h2>
+          <SellForm />
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container" style={{ maxWidth: 900 }}>
+          <h2>Câu hỏi thường gặp</h2>
+          <div className="faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
+                <summary>{q}</summary>
+                <p><RichText text={a} /></p>
+              </details>
+            ))}
+          </div>
+          <div className="cta-row">
+            <button className="btn btn--primary" onClick={scrollToForm}>Gửi sách ngay</button>
+            <Link to="/lien-he" className="btn">Liên hệ hỗ trợ</Link>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+// Danh sách yêu cầu trong Tài khoản → Bán lại sách (mục 1.6).
+export function BuybackRequests() {
+  const { user, addPoints } = useAuth();
+  const [list, setList] = useState(() => requestsForUser(user.id));
+  const [offers, setOffers] = useState({});
+  const refresh = () => setList(requestsForUser(user.id));
+  const S = BUYBACK_STATUS;
+
+  const act = (id, patch, after) => {
+    const r = updateRequest(id, patch);
+    after?.(r);
+    refresh();
+  };
+
+  // Mô phỏng phía Soil Sách (bản demo không có trang quản trị).
+  const adminNext = (r) => {
+    if (r.status === S.NEW) return act(r.id, { status: S.REVIEWING });
+    if (r.status === S.REVIEWING) {
+      const pts = parseInt(offers[r.id], 10);
+      if (!pts || pts < 1) return setOffers({ ...offers, [`${r.id}-err`]: true });
+      return act(r.id, { status: S.QUOTED, offerPoints: pts });
+    }
+    if (r.status === S.ACCEPTED) return act(r.id, { status: S.RECEIVED });
+    if (r.status === S.RECEIVED) return act(r.id, { status: S.DONE }, (u) => addPoints(u.offerPoints, `Thu mua hoàn tất: ${u.title} (${u.id})`));
+    return undefined;
+  };
+  const adminLabel = { [S.NEW]: 'Bắt đầu xem xét', [S.REVIEWING]: 'Gửi báo giá', [S.ACCEPTED]: 'Xác nhận đã nhận sách', [S.RECEIVED]: 'Hoàn tất và cộng điểm' };
+
+  return (
+    <>
+      <h2>Bán lại sách</h2>
+      {list.length === 0 ? (
+        <>
+          <p className="muted">Bạn chưa có hoạt động nào. Đọc xong một cuốn sách là bạn có thể chia sẻ cảm nhận ngay.</p>
+          <Link className="btn btn--primary" to="/ban-lai-sach">Gửi sách bán lại</Link>
+        </>
+      ) : (
+        <div style={{ display: 'grid', gap: 16 }}>
+          {list.map((r) => {
+            const closed = [S.REJECTED, S.DONE, S.CANCELLED].includes(r.status);
+            const canCancel = [S.NEW, S.REVIEWING, S.QUOTED].includes(r.status);
+            return (
+              <article key={r.id} className="panel" style={{ margin: 0 }}>
+                <div className="section-head" style={{ marginBottom: 6 }}>
+                  <div>
+                    <h3 style={{ margin: 0 }}>{r.title}</h3>
+                    <div className="small muted">{r.author} · {r.quantity} cuốn · {r.condition} · {r.id} · gửi {formatDate(r.createdAt)}</div>
+                  </div>
+                  <span className={`status-pill${closed ? ' closed' : ''}`}>{r.status}</span>
+                </div>
+                <p className="small" style={{ margin: '6px 0' }}>{STATUS_HELP[r.status]}{r.status === S.CANCELLED && r.cancelReason && <> Lý do: {r.cancelReason}</>}</p>
+                <p className="small muted" style={{ margin: 0 }}>Hình thức giao sách: {deliveryLabel(r.delivery)}</p>
+
+                {r.offerPoints != null && (
+                  <p style={{ margin: '10px 0 0' }}>Đề xuất thu mua: <strong className="ok-text">{r.offerPoints} Điểm Xanh</strong></p>
+                )}
+
+                {r.status === S.QUOTED && (
+                  <div className="cta-row" style={{ margin: '12px 0 0' }}>
+                    <button className="btn btn--primary btn--small" onClick={() => act(r.id, { status: S.ACCEPTED })}>Chấp nhận</button>
+                    <button className="btn btn--small" onClick={() => act(r.id, { status: S.REJECTED })}>Từ chối</button>
+                  </div>
+                )}
+                {canCancel && (
+                  <button className="link-btn small" style={{ marginTop: 10 }} onClick={() => window.confirm('Hủy yêu cầu bán lại sách này?') && act(r.id, { status: S.CANCELLED, cancelReason: 'Người bán hủy yêu cầu.' })}>Hủy yêu cầu</button>
+                )}
+
+                {adminLabel[r.status] && (
+                  <div className="demo-box" style={{ marginTop: 14 }}>
+                    <p className="small" style={{ margin: 0 }}><DemoTag /> Mô phỏng phía Soil Sách cập nhật trạng thái.</p>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {r.status === S.REVIEWING && (
+                        <input className="input" type="number" min={1} placeholder="Số điểm" style={{ width: 110, padding: '6px 10px' }}
+                          aria-label="Điểm đề xuất (demo)" aria-invalid={Boolean(offers[`${r.id}-err`])}
+                          value={offers[r.id] || ''} onChange={(e) => setOffers({ ...offers, [r.id]: e.target.value, [`${r.id}-err`]: false })} />
+                      )}
+                      <button className="btn btn--small" onClick={() => adminNext(r)}>{adminLabel[r.status]}</button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}

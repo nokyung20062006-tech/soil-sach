@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import { jsonError } from './lib/http.js';
+import { attachSession } from './lib/session.js';
+import authRoutes from './routes/auth.js';
+import accountRoutes from './routes/account.js';
 
 const app = new Hono();
+
+app.use('/api/*', attachSession);
 
 app.get('/api/health', async (c) => {
   const time = new Date().toISOString();
@@ -15,6 +20,9 @@ app.get('/api/health', async (c) => {
     return c.json({ ok: false, db: 'error', time }, 503);
   }
 });
+
+app.route('/api/auth', authRoutes);
+app.route('/api/account', accountRoutes);
 
 app.notFound((c) => jsonError(c, 404, 'Không tìm thấy đường dẫn API.'));
 

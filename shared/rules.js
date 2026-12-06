@@ -1,0 +1,44 @@
+// Hàm định dạng, chuẩn hóa và luật kiểm tra dữ liệu thuần dùng chung cho src/ và worker/.
+import { NEW_ARRIVAL_DAYS } from './constants.js';
+
+// 55000 → "55.000đ"
+export const formatMoney = (n) => `${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
+
+// Date → "05/12/2026 14:30" (hoặc chỉ ngày)
+export const formatDate = (d, withTime = false) => {
+  const date = new Date(d);
+  const pad = (x) => String(x).padStart(2, '0');
+  const day = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+};
+
+// Bỏ dấu, chữ thường – dùng cho tìm kiếm ("nha gia kim" khớp "Nhà giả kim").
+export const normalize = (s) =>
+  (s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+
+export const discountPercent = (book) => Math.round((1 - book.price / book.coverPrice) * 100);
+
+export const isNewArrival = (book, now = new Date()) =>
+  book.available && (now - new Date(book.listedAt)) / 86400000 <= NEW_ARRIVAL_DAYS;
+
+export const isTbd = (v) => typeof v === 'string' && v.startsWith('[TBD');
+
+// Chuẩn hóa số điện thoại VN: bỏ khoảng trắng/dấu chấm/gạch ngang, +84 → 0.
+export const normalizePhone = (p) => (p || '').replace(/[\s.-]/g, '').replace(/^\+84/, '0');
+export const isValidPhone = (p) => /^0(3|5|7|8|9)\d{8}$/.test(normalizePhone(p));
+
+// Kiểm tra nội dung cộng đồng (mục 3.7, 3.8): chặn SĐT và liên kết ngoài.
+const PHONE_RE = /(\+84|0)[\s.-]?\d(?:[\s.-]?\d){8}/;
+const LINK_RE = /(https?:\/\/|www\.)|\b[a-z0-9-]+\.(com|vn|net|org|io)\b/i;
+export const contentRuleError = (text) =>
+  (PHONE_RE.test(text) || LINK_RE.test(text)
+    ? 'Theo quy định cộng đồng, nội dung không được chứa số điện thoại hoặc liên kết ngoài.'
+    : '');
+
+export const parseTags = (raw) => raw.split(/[\s,]+/).filter(Boolean).map((t) => t.toLowerCase());

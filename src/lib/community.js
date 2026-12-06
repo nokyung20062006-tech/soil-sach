@@ -4,21 +4,12 @@ import { useSyncExternalStore } from 'react';
 import { bookBySku } from './books.js';
 import { CONDITIONS } from './constants.js';
 import { formatDate, normalize } from './format.js';
+import { LIMITS, POST_TYPES, WRITABLE_TYPES, showsTitleInFeed, typeLabel } from '../../shared/constants.js';
+import { contentRuleError, parseTags } from '../../shared/rules.js';
+
+export { LIMITS, POST_TYPES, WRITABLE_TYPES, contentRuleError, parseTags, showsTitleInFeed, typeLabel };
 
 const KEY = 'soil-sach:community';
-
-export const POST_TYPES = [
-  { value: 'cam-nhan', label: 'Cảm nhận' },
-  { value: 'hoi-dap', label: 'Hỏi đáp' },
-  { value: 'ke-sach', label: 'Kệ sách' },
-  { value: 'thong-bao', label: 'Thông báo' }, // chỉ Soil Sách đăng
-];
-export const WRITABLE_TYPES = POST_TYPES.filter((t) => t.value !== 'thong-bao');
-export const typeLabel = (v) => POST_TYPES.find((t) => t.value === v)?.label || v;
-// Mục 3.5: tiêu đề chỉ hiện trong feed với Hỏi đáp và Thông báo.
-export const showsTitleInFeed = (type) => type === 'hoi-dap' || type === 'thong-bao';
-
-export const LIMITS = { title: 120, bodyMin: 20, bodyMax: 2000, images: 4, imageMB: 5, tags: 3, comment: 500, commentFold: 300 };
 
 // Thành viên mẫu (mục 3.9) – tên demo, không phải người thật.
 // id "demo-minhanh" trùng tài khoản demo của nút Google/Facebook (src/lib/auth.jsx).
@@ -160,13 +151,7 @@ export function timeAgo(iso, now = Date.now()) {
   return formatDate(iso);
 }
 
-// ---- Kiểm tra nội dung (mục 3.7, 3.8) ----
-const PHONE_RE = /(\+84|0)[\s.-]?\d(?:[\s.-]?\d){8}/;
-const LINK_RE = /(https?:\/\/|www\.)|\b[a-z0-9-]+\.(com|vn|net|org|io)\b/i;
-export const contentRuleError = (text) =>
-  (PHONE_RE.test(text) || LINK_RE.test(text) ? 'Theo quy định cộng đồng, nội dung không được chứa số điện thoại hoặc liên kết ngoài.' : '');
-
-export const parseTags = (raw) => raw.split(/[\s,]+/).filter(Boolean).map((t) => t.toLowerCase());
+// Luật kiểm tra nội dung dùng từ ../../shared/rules.js (re-export ở đầu file).
 
 export function validatePost(d) {
   const err = {};

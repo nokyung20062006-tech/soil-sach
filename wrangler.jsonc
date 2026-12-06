@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "soil-sach-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "f422f9ab-d1c2-44ed-92b1-58105f839571",
       "migrations_dir": "migrations"
     }
   ],

@@ -3,6 +3,8 @@ import { jsonError } from './lib/http.js';
 import { attachSession } from './lib/session.js';
 import authRoutes from './routes/auth.js';
 import accountRoutes from './routes/account.js';
+import booksRoutes from './routes/books.js';
+import { mediaRoutes, uploadsRoutes } from './routes/media.js';
 
 const app = new Hono();
 
@@ -23,6 +25,9 @@ app.get('/api/health', async (c) => {
 
 app.route('/api/auth', authRoutes);
 app.route('/api/account', accountRoutes);
+app.route('/api/uploads', uploadsRoutes);
+app.route('/api/media', mediaRoutes);
+app.route('/api/books', booksRoutes);
 
 app.notFound((c) => jsonError(c, 404, 'Không tìm thấy đường dẫn API.'));
 

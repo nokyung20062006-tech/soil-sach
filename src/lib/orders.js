@@ -16,7 +16,8 @@ export function orderStepIndex(status) {
 
 export function orderStatusLabel(order) {
   if (!order) return '';
-  if (order.statusKey === 'cancelled') return 'Đã hủy';
+  if (order.statusKey === 'cancelled' || order.status === 5) return 'Đã hủy';
+  if (order.statusKey === 'returned' || order.status === 6) return 'Đã trả hàng';
   if (!order.paymentConfirmed) return 'Đang chờ thanh toán';
   return ORDER_STEPS[orderStepIndex(order.status)]?.name || 'Đã đặt hàng';
 }

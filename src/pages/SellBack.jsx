@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DemoTag, Icon, RichText, Value } from '../components/ui.jsx';
+import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
 import { formatDate } from '../lib/format.js';
@@ -420,8 +421,8 @@ export default function SellBack() {
 }
 
 // Danh sách yêu cầu trong Tài khoản → Bán lại sách (mục 1.6).
-export function BuybackRequests() {
-  const { user, demoToolsEnabled } = useAuth();
+export function BuybackRequests({ syncTick = 0 }) {
+  const { user, demoToolsEnabled, refresh } = useAuth();
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -438,7 +439,7 @@ export function BuybackRequests() {
       .catch((err) => { if (active) setError(err?.message || 'Không thể tải danh sách yêu cầu thu mua.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user.id]);
+  }, [user.id, syncTick]);
 
   const act = async (id, action, cancelReason) => {
     setBusyId(id);
@@ -448,6 +449,35 @@ export function BuybackRequests() {
       setList((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
       setError(err?.message || 'Không thể cập nhật yêu cầu.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const demoAdvance = async (r) => {
+    let body;
+    if (r.status === S.REVIEWING) {
+      const pts = Number(offers[r.id]);
+      if (!Number.isInteger(pts) || pts < 1) {
+        setOffers((cur) => ({ ...cur, [`${r.id}-err`]: true }));
+        setError('Vui lòng nhập số Điểm Xanh báo giá (>= 1).');
+        return;
+      }
+      body = { offerPoints: pts };
+    }
+    setBusyId(r.id);
+    setError('');
+    try {
+      const data = await api(`/api/demo/buybacks/${encodeURIComponent(r.id)}/advance`, {
+        method: 'POST',
+        body,
+      });
+      if (data?.request) {
+        setList((cur) => cur.map((item) => (item.id === data.request.id ? data.request : item)));
+        if (data.request.status === S.DONE) await refresh();
+      }
+    } catch (err) {
+      setError(err?.message || 'Không thể cập nhật trạng thái demo.');
     } finally {
       setBusyId('');
     }
@@ -515,7 +545,7 @@ export function BuybackRequests() {
                           aria-label="Điểm đề xuất (demo)" aria-invalid={Boolean(offers[`${r.id}-err`])}
                           value={offers[r.id] || ''} onChange={(e) => setOffers({ ...offers, [r.id]: e.target.value, [`${r.id}-err`]: false })} />
                       )}
-                      <button type="button" className="btn btn--small" disabled title="Sẽ nối API /api/demo ở T08">{adminLabel[r.status]}</button>
+                      <button type="button" className="btn btn--small" disabled={busy} onClick={() => demoAdvance(r)}>{adminLabel[r.status]}</button>
                     </div>
                   </div>
                 )}

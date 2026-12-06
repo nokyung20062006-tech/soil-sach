@@ -11,13 +11,17 @@ export const RECEIPT_COOKIE = 'soil_order_receipt';
 const VALID_PAYMENTS = new Set(['cod', 'vietqr', 'momo']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const ORDER_STATUS_INDEX = {
-  pending: 0,
-  confirmed: 1,
-  preparing: 2,
-  shipping: 3,
-  completed: 4,
-};
+export const ORDER_STATUS_KEYS = [
+  'pending',
+  'confirmed',
+  'preparing',
+  'shipping',
+  'completed',
+  'cancelled',
+  'returned',
+];
+
+export const ORDER_STATUS_INDEX = Object.fromEntries(ORDER_STATUS_KEYS.map((k, i) => [k, i]));
 
 function vnDateKey(date = new Date()) {
   const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
@@ -40,7 +44,7 @@ function mapItemRow(row) {
   };
 }
 
-function mapOrderRow(row, items, maskSensitive = false) {
+export function mapOrderRow(row, items, maskSensitive = false) {
   const maskedAddress = ['***', row.recipient_ward, row.recipient_district, row.recipient_province]
     .filter(Boolean)
     .join(', ');
@@ -83,7 +87,7 @@ function mapOrderRow(row, items, maskSensitive = false) {
   };
 }
 
-async function fetchItemsByOrderCodes(db, codes) {
+export async function fetchItemsByOrderCodes(db, codes) {
   if (!codes.length) return new Map();
   const placeholders = codes.map(() => '?').join(', ');
   const res = await db

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { refreshBooks } from './lib/books.js';
+import { usePollSync } from './lib/sync.js';
 import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import BookList from './pages/BookList.jsx';
@@ -16,17 +17,14 @@ import SellBack from './pages/SellBack.jsx';
 import ComingSoon from './pages/ComingSoon.jsx';
 import Community from './pages/Community.jsx';
 import CommunityPost from './pages/CommunityPost.jsx';
-
-// Trang chưa làm: hiện khung kèm đường dẫn tới phần đặc tả tương ứng.
-const TODO = [
-  ['/lien-he', 'Liên hệ', 'docs/page-specs.md mục 2'],
-  ['/u/:username', 'Hồ sơ người dùng', 'docs/page-specs.md mục 4.3'],
-];
+import Contact from './pages/Contact.jsx';
+import PublicProfile from './pages/PublicProfile.jsx';
 
 export default function App() {
   useEffect(() => {
     refreshBooks();
   }, []);
+  usePollSync(['books'], refreshBooks);
 
   return (
     <Routes>
@@ -46,9 +44,8 @@ export default function App() {
         <Route path="tai-khoan/:section" element={<Account />} />
         <Route path="cong-dong" element={<Community />} />
         <Route path="cong-dong/:postId" element={<CommunityPost />} />
-        {TODO.map(([path, title, spec]) => (
-          <Route key={path} path={path} element={<ComingSoon title={title} spec={spec} />} />
-        ))}
+        <Route path="lien-he" element={<Contact />} />
+        <Route path="u/:username" element={<PublicProfile />} />
         {/* Danh mục ở đường dẫn gốc, ví dụ /tinh-cam (docs/product.md mục 5) */}
         <Route path=":categorySlug" element={<BookList mode="category" />} />
         <Route path="*" element={<ComingSoon title="Không tìm thấy trang" />} />

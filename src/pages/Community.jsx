@@ -1,11 +1,12 @@
 // Trang Cộng đồng (feed) – docs/page-specs.md mục 3.4.
 // [TBD: tên trang] – tạm dùng "Cộng đồng" như menu.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostCard, PostComposer, useToast } from '../components/Community.jsx';
 import { Avatar, Icon } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { POST_TYPES, refreshCommunity, useCommunity } from '../lib/community.js';
+import { usePollSync } from '../lib/sync.js';
 
 const PAGE = 5;
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
@@ -81,6 +82,11 @@ export default function Community() {
   useEffect(() => {
     refreshCommunity({ q, loai: type, tag });
   }, [q, type, tag, user?.id]);
+
+  const onSync = useCallback(() => {
+    refreshCommunity({ q, loai: type, tag });
+  }, [q, type, tag]);
+  usePollSync(['community'], onSync);
 
   const setParam = (k, v) => {
     const next = new URLSearchParams(params);

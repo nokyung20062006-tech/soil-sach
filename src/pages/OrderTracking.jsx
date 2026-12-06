@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DemoTag, Icon } from '../components/ui.jsx';
+import { api } from '../lib/api.js';
 import { formatDate } from '../lib/format.js';
 import { ORDER_STEPS, fetchOrder, orderStepIndex, paymentLabel, trackOrder } from '../lib/orders.js';
+import { usePollSync } from '../lib/sync.js';
 import { OrderItems, fullAddress } from './OrderSuccess.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
@@ -17,6 +19,8 @@ export default function OrderTracking() {
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState({});
   const [searching, setSearching] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
+  const [demoError, setDemoError] = useState('');
   const { user, demoToolsEnabled } = useAuth();
   const [order, setOrder] = useState(null);
 
@@ -29,6 +33,32 @@ export default function OrderTracking() {
       .catch(() => {});
     return () => { active = false; };
   }, [initialCode, user?.id]);
+
+  const reloadCurrent = useCallback(async () => {
+    if (!order?.code) return;
+    try {
+      const next = phone.trim() ? await trackOrder(order.code, phone) : await fetchOrder(order.code);
+      if (next) setOrder(next);
+    } catch {
+      /* bỏ qua nếu chưa đủ quyền xem lại */
+    }
+  }, [order?.code, phone]);
+
+  usePollSync(['orders'], reloadCurrent);
+
+  const advanceDemo = async () => {
+    if (!order?.code) return;
+    setAdvancing(true);
+    setDemoError('');
+    try {
+      const data = await api(`/api/demo/orders/${encodeURIComponent(order.code)}/advance`, { method: 'POST' });
+      if (data?.order) setOrder(data.order);
+    } catch (err) {
+      setDemoError(err?.message || 'Không thể cập nhật tiến trình demo.');
+    } finally {
+      setAdvancing(false);
+    }
+  };
 
   const lookup = async (e) => {
     e.preventDefault();
@@ -50,6 +80,7 @@ export default function OrderTracking() {
   };
 
   const stepIndex = order ? orderStepIndex(order.status) : 0;
+  const isClosed = order?.statusKey === 'cancelled' || order?.statusKey === 'returned';
 
   return (
     <div className="container" style={{ maxWidth: 900 }}>
@@ -82,33 +113,41 @@ export default function OrderTracking() {
               <span className="small muted">Đặt ngày {formatDate(order.createdAt, true)}</span>
             </div>
 
-            {!order.paymentConfirmed && (
+            {!isClosed && !order.paymentConfirmed && (
               <div className="alert alert--info">Đang chờ thanh toán: Soil Sách sẽ xác nhận đơn khi nhận được thanh toán qua {paymentLabel(order.payment)}.</div>
             )}
 
-            <ol className="timeline" aria-label="Tiến trình đơn hàng">
-              {ORDER_STEPS.map((s, i) => {
-                const state = i < stepIndex ? 'done' : i === stepIndex ? 'current' : '';
-                return (
-                  <li key={s.name} className={state} aria-current={state === 'current' ? 'step' : undefined}>
-                    <span className="timeline__dot">{i <= stepIndex ? <Icon name="check" /> : i + 1}</span>
-                    <div>
-                      <strong>{s.name}</strong>
-                      <p className="small muted" style={{ margin: 0 }}>{s.note}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+            {isClosed ? (
+              <div className="alert" role="status">
+                <strong>{order.statusKey === 'returned' ? 'Đơn hàng đã trả hàng' : 'Đơn hàng đã hủy'}</strong>
+                {order.cancelReason && <p className="small" style={{ margin: '4px 0 0' }}>Lý do: {order.cancelReason}</p>}
+              </div>
+            ) : (
+              <ol className="timeline" aria-label="Tiến trình đơn hàng">
+                {ORDER_STEPS.map((s, i) => {
+                  const state = i < stepIndex ? 'done' : i === stepIndex ? 'current' : '';
+                  return (
+                    <li key={s.name} className={state} aria-current={state === 'current' ? 'step' : undefined}>
+                      <span className="timeline__dot">{i <= stepIndex ? <Icon name="check" /> : i + 1}</span>
+                      <div>
+                        <strong>{s.name}</strong>
+                        <p className="small muted" style={{ margin: 0 }}>{s.note}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
 
-            {demoToolsEnabled && (
+            {demoToolsEnabled && !isClosed && (!order.paymentConfirmed || stepIndex < ORDER_STEPS.length - 1) && (
               <div className="demo-box">
                 <p className="small" style={{ margin: 0 }}>
                   <DemoTag /> Tiến trình demo: bản demo không kết nối đơn vị vận chuyển thật.
                 </p>
-                <button type="button" className="btn btn--small" disabled title="Sẽ nối API /api/demo ở T08">
-                  {order.paymentConfirmed ? 'Chuyển sang bước tiếp theo' : 'Xác nhận đã thanh toán'}
+                <button type="button" className="btn btn--small" disabled={advancing} onClick={advanceDemo}>
+                  {advancing ? 'Đang cập nhật...' : order.paymentConfirmed ? 'Chuyển sang bước tiếp theo' : 'Xác nhận đã thanh toán'}
                 </button>
+                {demoError && <p className="field__error" role="alert" style={{ flexBasis: '100%' }}>{demoError}</p>}
               </div>
             )}
           </section>

@@ -32,15 +32,26 @@ function Saved({ show }) {
 
 // 4.5 Hồ sơ của tôi
 function Profile({ setDirty }) {
-  const { user, users, updateUser } = useAuth();
+  const { user, updateProfile } = useAuth();
   const pick = (u) => ({
-    displayName: u.displayName, username: u.username, bio: u.bio, favCategories: u.favCategories,
-    name: u.name, email: u.email, phone: u.phone, publicShelf: u.publicShelf, avatar: u.avatar || '',
+    displayName: u.displayName || '',
+    username: u.username || '',
+    bio: u.bio || '',
+    favCategories: u.favCategories || [],
+    name: u.name || '',
+    phone: u.phone || '',
+    publicShelf: Boolean(u.publicShelf),
+    avatar: u.avatar || '',
   });
   const [form, setForm] = useState(() => pick(user));
   const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(pick(user));
+
+  useEffect(() => {
+    setForm(pick(user));
+  }, [user.id]);
 
   useEffect(() => {
     setDirty(dirty);
@@ -49,37 +60,48 @@ function Profile({ setDirty }) {
 
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => ({ ...e, [k]: undefined }));
+    setErrors((e) => ({ ...e, [k]: undefined, form: undefined }));
     setSaved(false);
   };
 
   const onAvatar = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type)) return setErrors((x) => ({ ...x, avatar: 'Chỉ nhận ảnh JPG hoặc PNG.' }));
-    if (file.size > 2 * 1024 * 1024) return setErrors((x) => ({ ...x, avatar: 'Ảnh vượt quá 2MB, vui lòng chọn ảnh nhỏ hơn.' }));
-    const reader = new FileReader();
-    reader.onload = () => set('avatar', reader.result);
-    reader.readAsDataURL(file);
-    return undefined;
+    e.target.value = '';
+    // ponytail: upload ảnh đại diện lên R2 qua POST /api/uploads sẽ nối ở T04.
+    setErrors((x) => ({ ...x, avatar: 'Chức năng tải ảnh đại diện mới sẽ được bật ở bước lưu trữ ảnh R2.' }));
   };
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     const err = {};
     const dn = form.displayName.trim();
+    const un = form.username.trim().toLowerCase();
     if (dn.length < 2 || dn.length > 40) err.displayName = 'Tên hiển thị cần từ 2 đến 40 ký tự.';
-    if (!/^[a-z0-9_]{3,20}$/.test(form.username)) err.username = 'Tên đăng nhập gồm chữ thường, số, dấu gạch dưới; từ 3 đến 20 ký tự.';
-    else if (users.some((u) => u.id !== user.id && u.username === form.username)) err.username = 'Tên đăng nhập này đã có người dùng. Bạn thử tên khác nhé.';
+    if (!/^[a-z0-9._-]{3,30}$/.test(un)) err.username = 'Tên đăng nhập gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang; từ 3 đến 30 ký tự.';
     if (form.bio.length > 150) err.bio = 'Giới thiệu tối đa 150 ký tự.';
     if (!form.name.trim()) err.name = 'Vui lòng nhập họ và tên.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) err.email = 'Email chưa đúng định dạng.';
-    else if (users.some((u) => u.id !== user.id && u.email === form.email.trim().toLowerCase())) err.email = 'Email này đã có tài khoản.';
     if (form.phone.trim() && !isValidPhone(form.phone)) err.phone = 'Số điện thoại chưa đúng định dạng.';
     setErrors(err);
     if (Object.keys(err).length) return;
-    updateUser({ ...form, displayName: dn, name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim() });
-    setSaved(true);
+
+    setSaving(true);
+    try {
+      const updated = await updateProfile({
+        displayName: dn,
+        username: un,
+        bio: form.bio,
+        favCategories: form.favCategories,
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        publicShelf: form.publicShelf,
+        avatar: form.avatar,
+      });
+      if (updated) setForm(pick(updated));
+      setSaved(true);
+    } catch (apiErr) {
+      setErrors(apiErr?.fieldErrors || { form: apiErr?.message || 'Không thể lưu thay đổi.' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const field = (k, label, props = {}, hint) => (
@@ -99,16 +121,16 @@ function Profile({ setDirty }) {
         <div>
           <label className="btn btn--small" style={{ cursor: 'pointer' }}>
             Chọn ảnh đại diện
-            <input type="file" accept="image/jpeg,image/png" onChange={onAvatar} hidden />
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onAvatar} hidden />
           </label>
           {form.avatar && <button type="button" className="link-btn small" style={{ marginLeft: 12 }} onClick={() => set('avatar', '')}>Xóa ảnh</button>}
-          <p className="small muted" style={{ margin: '6px 0 0' }}>JPG hoặc PNG, tối đa 2MB. Để trống thì dùng chữ cái đầu.</p>
+          <p className="small muted" style={{ margin: '6px 0 0' }}>Để trống thì dùng chữ cái đầu.</p>
           {errors.avatar && <p className="field__error" role="alert">{errors.avatar}</p>}
         </div>
       </div>
       <div className="form-grid form-grid--2">
         {field('displayName', 'Tên hiển thị *', { maxLength: 40 })}
-        {field('username', 'Tên đăng nhập *', { maxLength: 20, onChange: (e) => set('username', e.target.value.toLowerCase()) }, `Hồ sơ công khai: /u/${form.username || '...'}`)}
+        {field('username', 'Tên đăng nhập *', { maxLength: 30, onChange: (e) => set('username', e.target.value.toLowerCase()) }, `Hồ sơ công khai: /u/${form.username || '...'}`)}
       </div>
       <div className={`field${errors.bio ? ' field--error' : ''}`} style={{ marginTop: 14 }}>
         <label htmlFor="p-bio">Giới thiệu</label>
@@ -134,7 +156,11 @@ function Profile({ setDirty }) {
       <h3 className="form-subhead">Thông tin riêng tư <span className="small muted" style={{ fontWeight: 400 }}>(không hiển thị công khai)</span></h3>
       <div className="form-grid form-grid--2">
         {field('name', 'Họ và tên *', { autoComplete: 'name' })}
-        {field('email', 'Email *', { type: 'email', autoComplete: 'email' })}
+        <div className="field">
+          <label htmlFor="p-email">Email</label>
+          <input id="p-email" className="input" type="email" value={user.email} readOnly disabled />
+          <p className="small muted" style={{ margin: '4px 0 0' }}>Email liên kết từ Google, không thể thay đổi.</p>
+        </div>
         {field('phone', 'Số điện thoại', { type: 'tel', autoComplete: 'tel' }, 'Dùng để tra cứu đơn và liên hệ.')}
       </div>
       <label className="check" style={{ marginTop: 14 }}>
@@ -142,9 +168,11 @@ function Profile({ setDirty }) {
         Cho phép xem kệ sách công khai
       </label>
 
+      {errors.form && <p className="field__error" role="alert" style={{ marginTop: 12 }}>{errors.form}</p>}
+
       <div className="cta-row" style={{ alignItems: 'center' }}>
-        <button type="submit" className="btn btn--primary">Lưu thay đổi</button>
-        <button type="button" className="btn" onClick={() => { setForm(pick(user)); setErrors({}); }} disabled={!dirty}>Hủy</button>
+        <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
+        <button type="button" className="btn" onClick={() => { setForm(pick(user)); setErrors({}); }} disabled={!dirty || saving}>Hủy</button>
         <Saved show={saved && !dirty} />
       </div>
     </form>
@@ -174,8 +202,8 @@ function Points() {
           <table className="spec-table data-table">
             <thead><tr><th>Ngày</th><th>Nội dung</th><th>Điểm</th><th>Hạn dùng</th></tr></thead>
             <tbody>
-              {[...user.points].reverse().map((p, i) => (
-                <tr key={i}>
+              {(user.points || []).map((p, i) => (
+                <tr key={p.id || i}>
                   <td>{formatDate(p.date)}</td>
                   <td>{p.text}</td>
                   <td className={p.delta > 0 ? 'ok-text' : ''} style={{ fontWeight: 700 }}>{p.delta > 0 ? `+${p.delta}` : `−${-p.delta}`}</td>
@@ -258,12 +286,26 @@ function Favorites() {
 // Địa chỉ giao hàng – tối đa 3, chọn mặc định
 const EMPTY_ADDR = { name: '', phone: '', province: '', district: '', ward: '', address: '' };
 function Addresses() {
-  const { user, updateUser } = useAuth();
+  const { user, saveAddresses } = useAuth();
   const list = user.addresses || [];
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  const save = (e) => {
+  const commit = async (next) => {
+    setSaving(true);
+    try {
+      await saveAddresses(next);
+      return true;
+    } catch (err) {
+      setErrors({ form: err?.message || 'Không thể lưu địa chỉ.' });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const save = async (e) => {
     e.preventDefault();
     const err = {};
     if (!form.name.trim()) err.name = 'Vui lòng nhập họ và tên.';
@@ -273,15 +315,14 @@ function Addresses() {
     if (Object.keys(err).length) return;
     const clean = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
     const next = clean.id ? list.map((a) => (a.id === clean.id ? clean : a)) : [...list, { ...clean, id: `a-${Date.now()}`, isDefault: list.length === 0 }];
-    updateUser({ addresses: next });
-    setForm(null);
+    if (await commit(next)) setForm(null);
   };
 
-  const setDefault = (id) => updateUser({ addresses: list.map((a) => ({ ...a, isDefault: a.id === id })) });
+  const setDefault = (id) => commit(list.map((a) => ({ ...a, isDefault: a.id === id })));
   const remove = (id) => {
     const rest = list.filter((a) => a.id !== id);
     if (rest.length && !rest.some((a) => a.isDefault)) rest[0] = { ...rest[0], isDefault: true };
-    updateUser({ addresses: rest });
+    commit(rest);
   };
 
   const input = (k, label) => (
@@ -321,9 +362,10 @@ function Addresses() {
             {input('ward', 'Phường/Xã')}
             {input('address', 'Địa chỉ cụ thể *')}
           </div>
+          {errors.form && <p className="field__error" role="alert" style={{ marginTop: 10 }}>{errors.form}</p>}
           <div className="cta-row" style={{ marginBottom: 0 }}>
-            <button type="submit" className="btn btn--primary">Lưu địa chỉ</button>
-            <button type="button" className="btn" onClick={() => setForm(null)}>Hủy</button>
+            <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu địa chỉ'}</button>
+            <button type="button" className="btn" onClick={() => setForm(null)} disabled={saving}>Hủy</button>
           </div>
         </form>
       ) : (
@@ -333,43 +375,27 @@ function Addresses() {
   );
 }
 
-// Bảo mật: đổi mật khẩu (demo), đăng xuất
+// Bảo mật: trạng thái tài khoản Google liên kết & đăng xuất
 function Security() {
-  const { user, updateUser, logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [pw, setPw] = useState({ current: '', next: '' });
-  const [msg, setMsg] = useState(null);
-  const social = user.password === null;
-
-  const change = (e) => {
-    e.preventDefault();
-    if (!social && pw.current !== user.password) return setMsg({ error: 'Mật khẩu hiện tại chưa đúng.' });
-    if (pw.next.length < 8) return setMsg({ error: 'Mật khẩu cần ít nhất 8 ký tự.' });
-    updateUser({ password: pw.next });
-    setPw({ current: '', next: '' });
-    return setMsg({ ok: 'Đã lưu thay đổi.' });
-  };
+  const isDemo = user.id === 'demo-minhanh';
 
   return (
     <>
       <h2>Bảo mật</h2>
-      <form className="panel" onSubmit={change} noValidate style={{ maxWidth: 440 }}>
-        <h3>Đổi mật khẩu <span className="demo-tag">Demo</span></h3>
-        {social && <p className="small muted">Tài khoản đăng nhập bằng Google/Facebook (demo). Bạn có thể đặt mật khẩu để đăng nhập bằng email.</p>}
-        <div style={{ display: 'grid', gap: 12 }}>
-          {!social && (
-            <div className="field"><label htmlFor="pw-cur">Mật khẩu hiện tại</label>
-              <input id="pw-cur" type="password" className="input" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div>
-          )}
-          <div className="field"><label htmlFor="pw-new">Mật khẩu mới</label>
-            <input id="pw-new" type="password" className="input" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
-            <p className="small muted" style={{ margin: '4px 0 0' }}>Ít nhất 8 ký tự.</p></div>
-          {msg?.error && <p className="field__error" role="alert" style={{ margin: 0 }}>{msg.error}</p>}
-          {msg?.ok && <p className="ok-text small" role="status" style={{ margin: 0 }}>{msg.ok}</p>}
-          <button type="submit" className="btn btn--primary">Lưu mật khẩu</button>
-        </div>
-      </form>
-      <button className="btn" onClick={() => { logout(); navigate('/'); }}>Đăng xuất</button>
+      <div className="panel" style={{ maxWidth: 520, marginBottom: 16 }}>
+        <h3>Tài khoản Google đã liên kết {isDemo && <span className="demo-tag">Demo</span>}</h3>
+        <p className="small" style={{ margin: '8px 0 4px' }}>
+          Email: <strong>{user.email}</strong>
+        </p>
+        <p className="small muted" style={{ margin: 0 }}>
+          {isDemo
+            ? 'Bạn đang dùng tài khoản Demo cục bộ. Khi dùng chính thức, hệ thống chỉ xác thực qua Google OAuth 2.0.'
+            : 'Tài khoản xác thực trực tiếp qua Google OAuth 2.0 và không sử dụng mật khẩu riêng trên Soil Sách.'}
+        </p>
+      </div>
+      <button className="btn" onClick={async () => { await logout(); navigate('/'); }}>Đăng xuất</button>
     </>
   );
 }
@@ -424,14 +450,14 @@ function MyPosts() {
 
 export default function Account() {
   const { section } = useParams();
-  const { user, requireLogin } = useAuth();
+  const { user, authReady, requireLogin } = useAuth();
   const navigate = useNavigate();
   const [dirty, setDirty] = useState(false);
 
-  // Chưa đăng nhập: mở modal đăng nhập.
+  // Chưa đăng nhập: mở modal đăng nhập sau khi đã kiểm tra phiên xong.
   useEffect(() => {
-    if (!user) requireLogin();
-  }, [user, requireLogin]);
+    if (authReady && !user) requireLogin();
+  }, [authReady, user, requireLogin]);
 
   // Cảnh báo khi rời trang với hồ sơ chưa lưu.
   useEffect(() => {
@@ -440,6 +466,16 @@ export default function Account() {
     window.addEventListener('beforeunload', onUnload);
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [dirty]);
+
+  if (!authReady) {
+    return (
+      <div className="container">
+        <div className="empty">
+          <p className="muted">Đang tải thông tin tài khoản...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!user) {
     return (

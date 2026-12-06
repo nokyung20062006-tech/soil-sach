@@ -58,7 +58,7 @@ function AccountMenu() {
               {k === 'diem-xanh' && <span className="points-pill">{pointsBalance(user)}</span>}
             </Link>
           ))}
-          <button onClick={() => { logout(); setOpen(false); navigate('/'); }}>Đăng xuất</button>
+          <button onClick={async () => { await logout(); setOpen(false); navigate('/'); }}>Đăng xuất</button>
         </div>
       )}
     </div>

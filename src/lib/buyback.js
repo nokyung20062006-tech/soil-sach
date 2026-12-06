@@ -1,17 +1,9 @@
-// Yêu cầu bán lại sách (thu mua) lưu trong localStorage – docs/page-specs.md mục 1.5, 1.6.
-const KEY = 'soil-sach:buyback';
-const DRAFT_KEY = 'soil-sach:buyback-draft';
+import { BUYBACK_STATUS } from '../../shared/constants.js';
+import { api } from './api.js';
 
-export const BUYBACK_STATUS = {
-  NEW: 'Mới gửi',
-  REVIEWING: 'Đang xem xét',
-  QUOTED: 'Đã báo giá',
-  ACCEPTED: 'Đã chấp nhận',
-  REJECTED: 'Từ chối',
-  RECEIVED: 'Đã nhận sách',
-  DONE: 'Hoàn tất',
-  CANCELLED: 'Đã hủy',
-};
+export { BUYBACK_STATUS };
+
+const DRAFT_KEY = 'soil-sach:buyback-draft';
 
 export const STATUS_HELP = {
   [BUYBACK_STATUS.NEW]: 'Yêu cầu đã được ghi nhận. Bạn chờ Soil Sách xem xét nhé.',
@@ -31,39 +23,30 @@ export const DELIVERY_METHODS = [
 ];
 export const deliveryLabel = (v) => DELIVERY_METHODS.find((d) => d.value === v)?.label || v;
 
-const readAll = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-};
-const writeAll = (list) => localStorage.setItem(KEY, JSON.stringify(list));
-
-export const requestsForUser = (userId) => readAll().filter((r) => r.userId === userId).reverse();
-
-export function createRequest(userId, data) {
-  const all = readAll();
-  const now = new Date().toISOString();
-  const req = {
-    id: `TM-${String(all.length + 1).padStart(4, '0')}`,
-    userId,
-    createdAt: now,
-    updatedAt: now,
-    status: BUYBACK_STATUS.NEW,
-    offerPoints: null,
-    cancelReason: null,
-    ...data,
-  };
-  writeAll([...all, req]);
-  return req;
+export async function fetchBuybacks() {
+  const data = await api('/api/buybacks');
+  return data.requests || [];
 }
 
-export function updateRequest(id, patch) {
-  const all = readAll().map((r) => (r.id === id ? { ...r, ...patch, updatedAt: new Date().toISOString() } : r));
-  writeAll(all);
-  return all.find((r) => r.id === id);
+export async function createBuyback(payload) {
+  const data = await api('/api/buybacks', { method: 'POST', body: payload });
+  return data.request;
+}
+
+export async function actBuyback(id, action, cancelReason) {
+  const data = await api(`/api/buybacks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: cancelReason ? { action, cancelReason } : { action },
+  });
+  return data.request;
+}
+
+export async function uploadBuybackPhoto(file) {
+  const fd = new FormData();
+  fd.append('scope', 'buybacks');
+  fd.append('file', file);
+  const data = await api('/api/uploads', { method: 'POST', body: fd });
+  return data.url;
 }
 
 // Nháp lưu theo từng tài khoản.

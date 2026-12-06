@@ -1,45 +1,125 @@
 import { useState } from 'react';
+import { LIMITS } from '../../shared/constants.js';
+import { api } from '../lib/api.js';
 
-// Form đánh giá – docs/product.md mục 6. Đánh giá lưu chờ duyệt (bản demo không có trang duyệt).
-const KEY = 'soil-sach:reviews';
+const MAX_REVIEW_IMAGES = 3;
+const MAX_IMAGE_BYTES = LIMITS.imageMB * 1024 * 1024;
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-export function saveReview(review) {
-  let all = [];
-  try { all = JSON.parse(localStorage.getItem(KEY)) || []; } catch { all = []; }
-  localStorage.setItem(KEY, JSON.stringify([...all, review]));
-}
-
-export default function ReviewForm({ book, user, onDone, onCancel }) {
+export default function ReviewForm({ book, onDone, onCancel }) {
   const [stars, setStars] = useState(0);
   const [text, setText] = useState('');
+  const [images, setImages] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  const submit = (e) => {
+  const addImages = async (files) => {
+    const list = [...files].slice(0, Math.max(0, MAX_REVIEW_IMAGES - images.length));
+    if (!list.length) return;
+    const bad = list.find((f) => !ALLOWED_TYPES.has(f.type) || f.size > MAX_IMAGE_BYTES);
+    if (bad) {
+      setErrors((e) => ({ ...e, images: `Mỗi ảnh tối đa ${LIMITS.imageMB}MB, định dạng JPG, PNG hoặc WebP.` }));
+      return;
+    }
+    setUploading(true);
+    setErrors((e) => ({ ...e, images: undefined, form: undefined }));
+    try {
+      const uploaded = [];
+      for (const file of list) {
+        const fd = new FormData();
+        fd.append('scope', 'reviews');
+        fd.append('file', file);
+        const res = await api('/api/uploads', { method: 'POST', body: fd });
+        uploaded.push(res.url);
+      }
+      setImages((prev) => [...prev, ...uploaded].slice(0, MAX_REVIEW_IMAGES));
+    } catch (err) {
+      setErrors((e) => ({ ...e, images: err?.message || 'Không thể tải ảnh lên.' }));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const submit = async (e) => {
     e.preventDefault();
     const err = {};
     if (!stars) err.stars = 'Vui lòng chọn số sao.';
-    if (text.trim().length < 20) err.text = 'Nội dung cần ít nhất 20 ký tự.';
+    if (text.trim().length < LIMITS.bodyMin) err.text = `Nội dung cần ít nhất ${LIMITS.bodyMin} ký tự.`;
     setErrors(err);
     if (Object.keys(err).length) return;
-    saveReview({ sku: book.sku, userId: user.id, stars, text: text.trim(), status: 'pending', createdAt: new Date().toISOString() });
-    onDone();
+
+    setSubmitting(true);
+    try {
+      const data = await api('/api/reviews', {
+        method: 'POST',
+        body: {
+          bookSku: book.sku,
+          rating: stars,
+          body: text.trim(),
+          images,
+        },
+      });
+      onDone(data?.review);
+    } catch (apiErr) {
+      const fe = apiErr?.fieldErrors || {};
+      setErrors({
+        stars: fe.rating,
+        text: fe.body,
+        images: fe.images,
+        form: !fe.rating && !fe.body && !fe.images ? apiErr?.message || 'Không thể gửi đánh giá.' : undefined,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <form className="panel" onSubmit={submit} noValidate style={{ maxWidth: 640, marginTop: 16 }}>
       <fieldset className="stars" aria-label="Chọn số sao">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button type="button" key={n} className={n <= stars ? 'on' : ''} aria-label={`${n} sao`} aria-pressed={n === stars} onClick={() => { setStars(n); setErrors({ ...errors, stars: undefined }); }}>★</button>
+          <button type="button" key={n} className={n <= stars ? 'on' : ''} aria-label={`${n} sao`} aria-pressed={n === stars} onClick={() => { setStars(n); setErrors({ ...errors, stars: undefined, form: undefined }); }}>★</button>
         ))}
       </fieldset>
       {errors.stars && <p className="field__error" role="alert">{errors.stars}</p>}
       <p className="small muted">Hãy chia sẻ về nội dung sách và cảm nhận khi đọc. Tình trạng từng cuốn đã có phần mô tả riêng.</p>
-      <textarea className="input" rows={4} value={text} onChange={(e) => { setText(e.target.value); setErrors({ ...errors, text: undefined }); }} aria-label="Nội dung đánh giá" aria-invalid={Boolean(errors.text)} />
-      <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{text.trim().length} ký tự (tối thiểu 20)</p>
+      <textarea className="input" rows={4} maxLength={LIMITS.bodyMax} value={text} onChange={(e) => { setText(e.target.value); setErrors({ ...errors, text: undefined, form: undefined }); }} aria-label="Nội dung đánh giá" aria-invalid={Boolean(errors.text)} />
+      <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{text.trim().length} ký tự (tối thiểu {LIMITS.bodyMin})</p>
       {errors.text && <p className="field__error" role="alert">{errors.text}</p>}
+
+      <div style={{ marginTop: 12 }}>
+        <label className="btn btn--small" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+          {uploading ? 'Đang tải ảnh...' : `Thêm ảnh (${images.length}/${MAX_REVIEW_IMAGES})`}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+            disabled={uploading || submitting || images.length >= MAX_REVIEW_IMAGES}
+            onChange={(e) => { addImages(e.target.files); e.target.value = ''; }}
+          />
+        </label>
+        <span className="small muted" style={{ marginLeft: 10 }}>Tối đa 3 ảnh · JPG/PNG/WebP ≤ {LIMITS.imageMB}MB (+3 Điểm Xanh khi có ảnh).</span>
+        {images.length > 0 && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+            {images.map((src, i) => (
+              <div key={src} className="photo-slot filled" style={{ width: 72, height: 72 }}>
+                <img src={src} alt={`Ảnh đánh giá ${i + 1}`} className="img-placeholder" style={{ width: 72, height: 72, objectFit: 'cover', padding: 0 }} />
+                <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => setImages(images.filter((_, j) => j !== i))}>×</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {errors.images && <p className="field__error" role="alert">{errors.images}</p>}
+      </div>
+
+      {errors.form && <p className="field__error" role="alert" style={{ marginTop: 10 }}>{errors.form}</p>}
+
       <div className="cta-row" style={{ marginBottom: 0 }}>
-        <button type="submit" className="btn btn--primary">Gửi đánh giá</button>
-        <button type="button" className="btn" onClick={onCancel}>Hủy</button>
+        <button type="submit" className="btn btn--primary" disabled={submitting || uploading}>
+          {submitting ? 'Đang gửi...' : 'Gửi đánh giá'}
+        </button>
+        <button type="button" className="btn" onClick={onCancel} disabled={submitting}>Hủy</button>
       </div>
     </form>
   );

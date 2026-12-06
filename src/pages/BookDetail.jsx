@@ -194,16 +194,30 @@ export default function BookDetail() {
           <p className="muted">Chưa có đánh giá nào. Bạn đọc xong cuốn này thì chia sẻ cảm nhận nhé.</p>
         ) : (
           <div style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
-            <p className="small muted" style={{ margin: 0 }}>
-              Trung bình <strong>{matchedLive.avgRating}/5</strong> ({matchedLive.reviewCount} đánh giá đã duyệt)
-            </p>
+            {matchedLive?.reviewCount > 0 && (
+              <p className="small muted" style={{ margin: 0 }}>
+                Trung bình <strong>{matchedLive.avgRating}/5</strong> ({matchedLive.reviewCount} đánh giá đã duyệt)
+              </p>
+            )}
             {reviews.map((r) => (
               <div key={r.id} className="panel" style={{ padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <strong>{r.displayName}</strong>
-                  <span className="small muted">{r.rating}/5 ★ {r.status === 'pending' && '· Đang chờ duyệt'}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div>
+                    <strong>{r.displayName}</strong>
+                    {r.verifiedBuyer && <span className="badge badge--new" style={{ marginLeft: 8 }}>Đã mua tại Soil Sách</span>}
+                  </div>
+                  <span className="small muted">
+                    {r.rating}/5 ★ {r.status === 'pending' && '· Chờ duyệt'}
+                  </span>
                 </div>
                 {r.body && <p style={{ margin: '6px 0 0' }}>{r.body}</p>}
+                {Array.isArray(r.images) && r.images.length > 0 && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                    {r.images.map((src, i) => (
+                      <img key={src} src={src} alt={`Ảnh đánh giá ${i + 1}`} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 6 }} />
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -211,7 +225,21 @@ export default function BookDetail() {
         {reviewSent ? (
           <p className="ok-text" role="status">Cảm ơn bạn! Đánh giá đang chờ Soil Sách duyệt, Điểm Xanh sẽ được cộng sau khi duyệt.</p>
         ) : reviewing && user ? (
-          <ReviewForm book={book} user={user} onDone={() => { setReviewing(false); setReviewSent(true); }} onCancel={() => setReviewing(false)} />
+          <ReviewForm
+            book={book}
+            onDone={(created) => {
+              setReviewing(false);
+              setReviewSent(true);
+              if (created) {
+                setLiveDetail((prev) =>
+                  prev?.slug === slug
+                    ? { ...prev, reviews: [created, ...(prev.reviews || []).filter((x) => x.id !== created.id)] }
+                    : prev
+                );
+              }
+            }}
+            onCancel={() => setReviewing(false)}
+          />
         ) : (
           <button className="btn btn--primary btn--small" onClick={() => requireLogin(() => setReviewing(true))}>Viết đánh giá</button>
         )}

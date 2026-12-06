@@ -9,7 +9,7 @@ const ALL_POST_TYPES = new Set(POST_TYPES.map((t) => t.value));
 const DEMO_PHOTO_RE = /^demo:[a-zA-Z0-9_-]{1,60}$/;
 const HASHTAG_RE = /^#[^\s#]+$/;
 
-const POST_SELECT_SQL = `
+export const POST_SELECT_SQL = `
   SELECT p.*,
          u.display_name AS author_display_name,
          u.username AS author_username,
@@ -35,7 +35,7 @@ function isSafeCommunityImage(val, userId, allowDemo) {
   return Boolean(tail && !tail.includes('/'));
 }
 
-function mapPostRow(row, likedByMe = false) {
+export function mapPostRow(row, likedByMe = false) {
   if (!row) return null;
   return {
     id: row.id,
@@ -186,7 +186,7 @@ function validatePostPayload(payload, user, allowDemo, existingImages = []) {
   };
 }
 
-async function loadMappedPost(db, id, user) {
+export async function loadMappedPost(db, id, user) {
   const row = await db.prepare(`${POST_SELECT_SQL} WHERE p.id = ? LIMIT 1`).bind(id).first();
   if (!row) return null;
   let liked = false;

@@ -2,13 +2,35 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
-import { bookBySku, searchBooks } from '../lib/books.js';
+import { bookBySku, searchBooks, useBooks } from '../lib/books.js';
 import {
-  LIMITS, OFFICIAL_ID, WRITABLE_TYPES, addComment, commentsOf, contentRuleError, memberById, savePost,
-  showsTitleInFeed, timeAgo, toggleCommentLike, togglePostLike, typeLabel, useCommunity, validatePost,
+  LIMITS,
+  OFFICIAL_ID,
+  POST_TYPES,
+  WRITABLE_TYPES,
+  addComment,
+  clearCommunityDraft,
+  contentRuleError,
+  createPost,
+  loadCommunityDraft,
+  saveCommunityDraft,
+  showsTitleInFeed,
+  timeAgo,
+  toggleCommentLike,
+  togglePostLike,
+  typeLabel,
+  updatePost,
+  uploadCommunityImage,
+  validatePost,
 } from '../lib/community.js';
 import { formatDate } from '../lib/format.js';
 import { Avatar, BookImage, DemoTag, Icon } from './ui.jsx';
+
+export const isMediaImage = (val) =>
+  typeof val === 'string' &&
+  (val.startsWith('/api/media/') || val.startsWith('http://') || val.startsWith('https://'));
+
+export const imageLabel = (val) => (typeof val === 'string' && val.startsWith('demo:') ? 'Ảnh minh họa' : val);
 
 export function useToast(ms = 4000) {
   const [toast, setToast] = useState('');
@@ -32,21 +54,44 @@ export async function copyPostLink(id, notify) {
   }
 }
 
+export function HiddenNotice({ status }) {
+  if (status !== 'hidden') return null;
+  return (
+    <p className="alert small" role="status" style={{ margin: 0 }}>
+      Bài này đã được Soil Sách ẩn vì không phù hợp với quy định cộng đồng.
+    </p>
+  );
+}
+
 function MemberLink({ member, children }) {
-  if (!member.username || member.official) return <span>{children}</span>;
+  if (!member?.username || member.isOfficial) return <span>{children}</span>;
   return <Link to={`/u/${member.username}`} className="post__name">{children}</Link>;
 }
 
+function resolveAuthor(author, fallbackId, currentUser) {
+  const base = author || { id: fallbackId, displayName: 'Thành viên', username: '', avatarUrl: '', isOfficial: false };
+  if (currentUser && base.id === currentUser.id) {
+    return {
+      ...base,
+      displayName: currentUser.displayName,
+      username: currentUser.username,
+      avatarUrl: currentUser.avatar || '',
+    };
+  }
+  return base;
+}
+
 export function PostAuthor({ post }) {
-  const { users } = useAuth();
-  const author = memberById(post.authorId, users);
+  const { user } = useAuth();
+  const author = resolveAuthor(post.author, post.userId || post.authorId, user);
+  const official = Boolean(author.isOfficial || author.id === OFFICIAL_ID);
   return (
     <header className="post__head">
       <Avatar user={author} />
       <div style={{ minWidth: 0 }}>
         <div className="post__byline">
-          <MemberLink member={author}><strong>{author.displayName}</strong></MemberLink>
-          <span className={`role-tag${author.official ? ' role-tag--official' : ''}`}>{author.official ? 'Soil Sách' : 'Thành viên'}</span>
+          <MemberLink member={{ ...author, isOfficial: official }}><strong>{author.displayName}</strong></MemberLink>
+          <span className={`role-tag${official ? ' role-tag--official' : ''}`}>{official ? 'Soil Sách' : 'Thành viên'}</span>
         </div>
         <div className="small muted">
           <time dateTime={post.createdAt} title={formatDate(post.createdAt, true)}>{timeAgo(post.createdAt)}</time>
@@ -61,8 +106,9 @@ export function TypeTag({ type }) {
   return <span className={`type-tag type-tag--${type}`}>{typeLabel(type)}</span>;
 }
 
-export function TaggedBook({ sku }) {
-  const book = sku ? bookBySku(sku) : null;
+export function TaggedBook({ sku, book: initialBook = null }) {
+  useBooks();
+  const book = initialBook || (sku ? bookBySku(sku) : null);
   if (!book) return null;
   return (
     <p className="post__book small">
@@ -71,17 +117,23 @@ export function TaggedBook({ sku }) {
   );
 }
 
-export function PostImages({ images, title }) {
+export function PostImages({ images = [], title }) {
   if (!images.length) return null;
   return (
     <div className={`post__images${images.length === 1 ? ' post__images--one' : ''}`}>
-      {images.slice(0, LIMITS.images).map((label, i) => <BookImage key={i} title="" label={label} className="post__img" />)}
+      {images.slice(0, LIMITS.images).map((img, i) =>
+        isMediaImage(img) ? (
+          <BookImage key={i} src={img} title={title} className="post__img" />
+        ) : (
+          <BookImage key={i} title="" label={imageLabel(img)} className="post__img" />
+        )
+      )}
       <span className="sr-only">{title}</span>
     </div>
   );
 }
 
-export function HashTags({ tags, onTag }) {
+export function HashTags({ tags = [], onTag }) {
   if (!tags.length) return null;
   return (
     <div className="post__tags">
@@ -93,15 +145,24 @@ export function HashTags({ tags, onTag }) {
 }
 
 // Thanh tương tác: thích, bình luận, chia sẻ.
-export function PostActions({ post, commentCount, onComment, notify }) {
+export function PostActions({ post, onComment, notify }) {
   const { user, requireLogin } = useAuth();
-  const liked = user && post.likedBy.includes(user.id);
-  const like = () => requireLogin((u) => togglePostLike(post.id, u.id));
+  const liked = Boolean(user && post.likedByMe);
+  const like = () =>
+    requireLogin(async () => {
+      try {
+        await togglePostLike(post.id);
+      } catch (err) {
+        notify?.(err?.message || 'Không thể thích bài viết.');
+      }
+    });
   return (
     <div className="post__actions">
-      <span className="small muted">{post.likedBy.length} lượt thích · {commentCount} bình luận</span>
+      <span className="small muted">{post.likesCount ?? 0} lượt thích · {post.commentsCount ?? 0} bình luận</span>
       <div className="post__buttons">
-        <button type="button" className={`act-btn${liked ? ' on' : ''}`} aria-pressed={Boolean(liked)} onClick={like}>{liked ? '♥' : '♡'} Thích</button>
+        <button type="button" className={`act-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={like}>
+          {liked ? '♥' : '♡'} Thích
+        </button>
         <button type="button" className="act-btn" onClick={onComment}><Icon name="chat" /> Bình luận</button>
         <button type="button" className="act-btn" onClick={() => copyPostLink(post.id, notify)}>Chia sẻ liên kết</button>
       </div>
@@ -111,26 +172,28 @@ export function PostActions({ post, commentCount, onComment, notify }) {
 
 // Card bài đăng trong feed (mục 3.5). compact: card rút gọn ở trang chủ.
 export function PostCard({ post, notify, compact = false, onTag }) {
-  const { comments } = useCommunity();
   const navigate = useNavigate();
   const to = `/cong-dong/${post.id}`;
-  const count = commentsOf(comments, post.id).length;
+  const sku = post.bookSku ?? post.sku;
   return (
     <article className={`post${post.pinned ? ' post--pinned' : ''}${compact ? ' post--compact' : ''}`}>
       {post.pinned && !compact && <p className="post__pin small">Bài ghim</p>}
       <PostAuthor post={post} />
+      {!compact && <HiddenNotice status={post.status} />}
       <TypeTag type={post.type} />
       <Link to={to} className="post__link">
         {showsTitleInFeed(post.type) && post.title && <h3 className="post__title">{post.title}</h3>}
         <p className="post__body post__body--clamp">{post.body}</p>
       </Link>
       {!compact && <PostImages images={post.images} title={post.title || post.body.slice(0, 40)} />}
-      <TaggedBook sku={post.sku} />
+      <TaggedBook sku={sku} book={post.book} />
       <HashTags tags={post.tags} onTag={onTag} />
       {compact ? (
-        <p className="small muted" style={{ margin: 0 }}>{post.likedBy.length} lượt thích · {count} bình luận · <Link to={to}>Đọc tiếp</Link></p>
+        <p className="small muted" style={{ margin: 0 }}>
+          {post.likesCount ?? 0} lượt thích · {post.commentsCount ?? 0} bình luận · <Link to={to}>Đọc tiếp</Link>
+        </p>
       ) : (
-        <PostActions post={post} commentCount={count} notify={notify} onComment={() => navigate(`${to}#binh-luan`)} />
+        <PostActions post={post} notify={notify} onComment={() => navigate(`${to}#binh-luan`)} />
       )}
     </article>
   );
@@ -148,26 +211,39 @@ function CommentText({ text }) {
   );
 }
 
-function CommentItem({ c, post, onReply }) {
-  const { user, users, requireLogin } = useAuth();
-  const author = memberById(c.authorId, users);
-  const liked = user && c.likedBy.includes(user.id);
+function CommentItem({ c, post, onReply, notify }) {
+  const { user, requireLogin } = useAuth();
+  const author = resolveAuthor(c.author, c.userId, user);
+  const official = Boolean(author.isOfficial || author.id === OFFICIAL_ID);
+  const isPostAuthor = (c.userId || author.id) === (post.userId || post.authorId);
+  const liked = Boolean(user && c.likedByMe);
+  const likeCount = c.likesCount ?? 0;
+
+  const onLike = () =>
+    requireLogin(async () => {
+      try {
+        await toggleCommentLike(c.id, post.id);
+      } catch (err) {
+        notify?.(err?.message || 'Không thể thích bình luận.');
+      }
+    });
+
   return (
     <div className="comment">
       <Avatar user={author} />
       <div className="comment__main">
         <div className="comment__bubble">
           <div className="post__byline">
-            <MemberLink member={author}><strong>{author.displayName}</strong></MemberLink>
-            {c.authorId === OFFICIAL_ID && <span className="role-tag role-tag--official">Soil Sách</span>}
-            {c.authorId === post.authorId && c.authorId !== OFFICIAL_ID && <span className="role-tag">Tác giả</span>}
+            <MemberLink member={{ ...author, isOfficial: official }}><strong>{author.displayName}</strong></MemberLink>
+            {official && <span className="role-tag role-tag--official">Soil Sách</span>}
+            {isPostAuthor && !official && <span className="role-tag">Tác giả</span>}
           </div>
-          <CommentText text={c.text} />
+          <CommentText text={c.body ?? c.text ?? ''} />
         </div>
         <div className="comment__meta small">
           <time dateTime={c.createdAt} title={formatDate(c.createdAt, true)} className="muted">{timeAgo(c.createdAt)}</time>
-          <button type="button" className={`link-btn${liked ? ' on' : ''}`} aria-pressed={Boolean(liked)} onClick={() => requireLogin((u) => toggleCommentLike(c.id, u.id))}>
-            {liked ? 'Đã thích' : 'Thích'}{c.likedBy.length ? ` (${c.likedBy.length})` : ''}
+          <button type="button" className={`link-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={onLike}>
+            {liked ? 'Đã thích' : 'Thích'}{likeCount ? ` (${likeCount})` : ''}
           </button>
           <button type="button" className="link-btn" onClick={() => onReply(c)}>Trả lời</button>
         </div>
@@ -178,9 +254,10 @@ function CommentItem({ c, post, onReply }) {
 
 function CommentBox({ post, replyTo, onCancelReply, onSent, autoFocus }) {
   const { user, requireLogin } = useAuth();
-  const { users } = useAuth();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
   if (!user) {
     return (
       <div className="comment-box comment-box--guest">
@@ -188,20 +265,30 @@ function CommentBox({ post, replyTo, onCancelReply, onSent, autoFocus }) {
       </div>
     );
   }
-  const submit = (e) => {
+
+  const submit = async (e) => {
     e.preventDefault();
     const t = text.trim();
     if (!t) return setError('Vui lòng nhập nội dung bình luận.');
     if (t.length > LIMITS.comment) return setError(`Bình luận tối đa ${LIMITS.comment} ký tự.`);
     const rule = contentRuleError(t);
     if (rule) return setError(rule);
-    addComment(post.id, user.id, t, replyTo?.id);
-    setText('');
-    setError('');
-    onSent();
+
+    setSubmitting(true);
+    try {
+      await addComment(post.id, t, replyTo?.id || null);
+      setText('');
+      setError('');
+      onSent();
+    } catch (err) {
+      setError(err?.fieldErrors?.body || err?.message || 'Không thể gửi bình luận.');
+    } finally {
+      setSubmitting(false);
+    }
     return undefined;
   };
-  const replyName = replyTo ? memberById(replyTo.authorId, users).displayName : '';
+
+  const replyName = replyTo?.author?.displayName || 'Thành viên';
   return (
     <form className="comment-box" onSubmit={submit} noValidate>
       <Avatar user={user} />
@@ -219,7 +306,9 @@ function CommentBox({ post, replyTo, onCancelReply, onSent, autoFocus }) {
         />
         <div className="comment-box__foot">
           <span className="small muted">{text.length}/{LIMITS.comment}</span>
-          <button type="submit" className="btn btn--primary btn--small">Gửi</button>
+          <button type="submit" className="btn btn--primary btn--small" disabled={submitting}>
+            {submitting ? 'Đang gửi...' : 'Gửi'}
+          </button>
         </div>
         {error && <p className="field__error" role="alert">{error}</p>}
       </div>
@@ -227,11 +316,10 @@ function CommentBox({ post, replyTo, onCancelReply, onSent, autoFocus }) {
   );
 }
 
-export function CommentSection({ post }) {
-  const { comments } = useCommunity();
+export function CommentSection({ post, comments = [], notify }) {
   const [replyTo, setReplyTo] = useState(null);
   const [focusKey, setFocusKey] = useState(0);
-  const list = commentsOf(comments, post.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const list = [...comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const roots = list.filter((c) => !c.parentId);
   const reply = (c) => { setReplyTo(c); setFocusKey((k) => k + 1); };
   return (
@@ -240,21 +328,31 @@ export function CommentSection({ post }) {
       {roots.length === 0 && <p className="muted">Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ suy nghĩ.</p>}
       {roots.map((r) => (
         <div key={r.id} className="comment-thread">
-          <CommentItem c={r} post={post} onReply={reply} />
+          <CommentItem c={r} post={post} onReply={reply} notify={notify} />
           <div className="comment-replies">
-            {list.filter((c) => c.parentId === r.id).map((c) => <CommentItem key={c.id} c={c} post={post} onReply={reply} />)}
+            {list.filter((c) => c.parentId === r.id).map((c) => (
+              <CommentItem key={c.id} c={c} post={post} onReply={reply} notify={notify} />
+            ))}
           </div>
         </div>
       ))}
-      <CommentBox key={focusKey} post={post} replyTo={replyTo} autoFocus={focusKey > 0} onCancelReply={() => setReplyTo(null)} onSent={() => setReplyTo(null)} />
+      <CommentBox
+        key={focusKey}
+        post={post}
+        replyTo={replyTo}
+        autoFocus={focusKey > 0}
+        onCancelReply={() => setReplyTo(null)}
+        onSent={() => setReplyTo(null)}
+      />
     </section>
   );
 }
 
 // ---- Viết bài / sửa bài (mục 3.7) ----
-function BookPicker({ sku, onChange }) {
+function BookPicker({ sku, initialBook = null, onChange }) {
+  useBooks();
   const [q, setQ] = useState('');
-  const book = sku ? bookBySku(sku) : null;
+  const book = sku ? (bookBySku(sku) || initialBook) : null;
   const hits = q.trim() ? searchBooks(q).slice(0, 5) : [];
   if (book) {
     return (
@@ -284,12 +382,36 @@ function BookPicker({ sku, onChange }) {
 }
 
 const emptyDraft = { type: '', title: '', body: '', sku: null, images: [], tags: '' };
+const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export function PostComposer({ post = null, onClose, onSaved }) {
-  const { user } = useAuth();
-  const [d, setD] = useState(() => (post ? { type: post.type, title: post.title, body: post.body, sku: post.sku, images: post.images, tags: post.tags.join(' ') } : emptyDraft));
+  const { user, demoToolsEnabled } = useAuth();
+  const allowedTypes = user?.role === 'admin' ? POST_TYPES : WRITABLE_TYPES;
+  const [d, setD] = useState(() => {
+    if (post) {
+      return {
+        type: post.type,
+        title: post.title || '',
+        body: post.body || '',
+        sku: post.bookSku ?? post.sku ?? null,
+        images: post.images || [],
+        tags: (post.tags || []).join(' '),
+      };
+    }
+    return loadCommunityDraft(demoToolsEnabled) || emptyDraft;
+  });
   const [errors, setErrors] = useState({});
-  const set = (k, v) => { setD((x) => ({ ...x, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const set = (k, v) => {
+    setD((cur) => {
+      const next = { ...cur, [k]: v };
+      if (!post) saveCommunityDraft(next);
+      return next;
+    });
+    setErrors((e) => ({ ...e, [k]: undefined, form: undefined }));
+  };
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -297,23 +419,56 @@ export function PostComposer({ post = null, onClose, onSaved }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Bản demo chỉ lưu tên file ảnh (bộ nhớ trình duyệt không đủ chứa ảnh).
-  const onFiles = (e) => {
-    const files = [...e.target.files];
+  const onFiles = async (e) => {
+    const files = [...(e.target.files || [])];
     e.target.value = '';
-    if (files.some((f) => f.size > LIMITS.imageMB * 1024 * 1024)) return setErrors((x) => ({ ...x, images: `Ảnh vượt quá ${LIMITS.imageMB}MB, vui lòng chọn ảnh nhỏ hơn.` }));
-    const next = [...d.images, ...files.map((f) => f.name)];
-    if (next.length > LIMITS.images) return setErrors((x) => ({ ...x, images: `Tối đa ${LIMITS.images} ảnh.` }));
-    set('images', next);
-    return undefined;
+    if (!files.length) return;
+    if (d.images.length + files.length > LIMITS.images) {
+      setErrors((x) => ({ ...x, images: `Tối đa ${LIMITS.images} ảnh.` }));
+      return;
+    }
+    const maxBytes = LIMITS.imageMB * 1024 * 1024;
+    if (files.some((f) => !ALLOWED_MIME.has(f.type) || f.size > maxBytes)) {
+      setErrors((x) => ({
+        ...x,
+        images: `Mỗi ảnh tối đa ${LIMITS.imageMB}MB, định dạng JPG, PNG hoặc WebP.`,
+      }));
+      return;
+    }
+    setUploading(true);
+    setErrors((x) => ({ ...x, images: undefined, form: undefined }));
+    try {
+      const uploaded = [];
+      for (const file of files) {
+        uploaded.push(await uploadCommunityImage(file));
+      }
+      set('images', [...d.images, ...uploaded].slice(0, LIMITS.images));
+    } catch (err) {
+      setErrors((x) => ({ ...x, images: err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.' }));
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const err = validatePost(d);
     setErrors(err);
     if (Object.keys(err).length) return;
-    onSaved(savePost(user.id, d, post?.id));
+    setSaving(true);
+    try {
+      const saved = post ? await updatePost(post.id, d) : await createPost(d);
+      if (!post) clearCommunityDraft();
+      onSaved(saved);
+    } catch (apiErr) {
+      if (apiErr?.fieldErrors) {
+        setErrors({ ...apiErr.fieldErrors, form: apiErr.message });
+      } else {
+        setErrors({ form: apiErr?.message || 'Không thể lưu bài viết. Vui lòng thử lại.' });
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -326,7 +481,7 @@ export function PostComposer({ post = null, onClose, onSaved }) {
 
         <fieldset className="seg">
           <legend>Loại bài <span className="req">*</span></legend>
-          {WRITABLE_TYPES.map((t) => (
+          {allowedTypes.map((t) => (
             <label key={t.value} className={d.type === t.value ? 'on' : ''}>
               <input type="radio" name="type" value={t.value} checked={d.type === t.value} onChange={() => set('type', t.value)} />{t.label}
             </label>
@@ -335,7 +490,9 @@ export function PostComposer({ post = null, onClose, onSaved }) {
         {errors.type && <p className="field__error" role="alert">{errors.type}</p>}
 
         <div className={`field${errors.title ? ' field--error' : ''}`}>
-          <label htmlFor="pc-title">Tiêu đề {d.type === 'hoi-dap' ? <span className="req">*</span> : <span className="muted">(không bắt buộc)</span>}</label>
+          <label htmlFor="pc-title">
+            Tiêu đề {d.type === 'hoi-dap' || d.type === 'thong-bao' ? <span className="req">*</span> : <span className="muted">(không bắt buộc)</span>}
+          </label>
           <input id="pc-title" className="input" maxLength={LIMITS.title} value={d.title} onChange={(e) => set('title', e.target.value)} aria-invalid={Boolean(errors.title)} />
           <p className="small muted counter">{d.title.length}/{LIMITS.title}</p>
           {errors.title && <p className="field__error" role="alert">{errors.title}</p>}
@@ -343,36 +500,51 @@ export function PostComposer({ post = null, onClose, onSaved }) {
 
         <div className={`field${errors.body ? ' field--error' : ''}`}>
           <label htmlFor="pc-body">Nội dung <span className="req">*</span></label>
-          <textarea id="pc-body" className="input" rows={6} maxLength={LIMITS.bodyMax} value={d.body} onChange={(e) => set('body', e.target.value)} aria-invalid={Boolean(errors.body)}
-            placeholder="Chia sẻ cảm nhận, kệ sách hoặc câu hỏi của bạn. Không ghi số điện thoại, địa chỉ hay liên kết ngoài." />
+          <textarea
+            id="pc-body" className="input" rows={6} maxLength={LIMITS.bodyMax} value={d.body}
+            onChange={(e) => set('body', e.target.value)} aria-invalid={Boolean(errors.body)}
+            placeholder="Chia sẻ cảm nhận, kệ sách hoặc câu hỏi của bạn. Không ghi số điện thoại, địa chỉ hay liên kết ngoài."
+          />
           <p className="small muted counter">{d.body.trim().length}/{LIMITS.bodyMax.toLocaleString('vi-VN')} (tối thiểu {LIMITS.bodyMin})</p>
           {errors.body && <p className="field__error" role="alert">{errors.body}</p>}
         </div>
 
         <div className="field">
           <label htmlFor="pc-book">Gắn sách <span className="muted">(không bắt buộc)</span></label>
-          <BookPicker sku={d.sku} onChange={(v) => set('sku', v)} />
+          <BookPicker sku={d.sku} initialBook={post?.book || null} onChange={(v) => set('sku', v)} />
+          {errors.bookSku && <p className="field__error" role="alert">{errors.bookSku}</p>}
         </div>
 
         <div className="field">
-          <label>Ảnh <span className="muted">(không bắt buộc, tối đa {LIMITS.images} ảnh, mỗi ảnh tối đa {LIMITS.imageMB}MB)</span></label>
+          <label>Ảnh <span className="muted">(không bắt buộc, tối đa {LIMITS.images} ảnh, JPG/PNG/WebP tối đa {LIMITS.imageMB}MB)</span></label>
           <div className="composer__photos">
-            {d.images.map((name, i) => (
+            {d.images.map((img, i) => (
               <div key={i} className="photo-slot filled">
-                <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">{name}</span></div>
+                {isMediaImage(img) ? (
+                  <img src={img} alt={`Ảnh ${i + 1}`} className="img-placeholder" style={{ objectFit: 'cover', padding: 0, width: '100%' }} />
+                ) : (
+                  <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">{imageLabel(img)}</span></div>
+                )}
                 <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => set('images', d.images.filter((_, j) => j !== i))}>×</button>
               </div>
             ))}
           </div>
           {d.images.length < LIMITS.images && (
             <div className="cta-row" style={{ margin: '8px 0 0' }}>
-              <label className="btn btn--small">
-                Chọn ảnh
-                <input type="file" accept="image/*" multiple hidden onChange={onFiles} />
+              <label className="btn btn--small" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+                {uploading ? 'Đang tải ảnh...' : 'Chọn ảnh'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={uploading || saving} onChange={onFiles} />
               </label>
-              <button type="button" className="btn btn--small" onClick={() => set('images', [...d.images, `Ảnh minh họa ${d.images.length + 1}`])}>
-                Dùng ảnh minh họa <DemoTag />
-              </button>
+              {demoToolsEnabled && (
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  disabled={uploading || saving}
+                  onClick={() => set('images', [...d.images, `demo:minh-hoa-${d.images.length + 1}`])}
+                >
+                  Dùng ảnh minh họa <DemoTag />
+                </button>
+              )}
             </div>
           )}
           {errors.images && <p className="field__error" role="alert">{errors.images}</p>}
@@ -384,9 +556,13 @@ export function PostComposer({ post = null, onClose, onSaved }) {
           {errors.tags && <p className="field__error" role="alert">{errors.tags}</p>}
         </div>
 
+        {errors.form && <p className="field__error" role="alert">{errors.form}</p>}
+
         <div className="dialog__actions">
-          <button type="button" className="btn" onClick={onClose}>Hủy</button>
-          <button type="submit" className="btn btn--primary">{post ? 'Lưu thay đổi' : 'Đăng bài'}</button>
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>Hủy</button>
+          <button type="submit" className="btn btn--primary" disabled={saving || uploading}>
+            {saving ? 'Đang lưu...' : post ? 'Lưu thay đổi' : 'Đăng bài'}
+          </button>
         </div>
       </form>
     </div>

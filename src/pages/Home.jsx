@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import { Icon } from '../components/ui.jsx';
@@ -6,7 +6,7 @@ import { booksByTitles, useBooks } from '../lib/books.js';
 import { CATEGORIES, CONDITIONS, categoryByName } from '../lib/constants.js';
 import { BookImage } from '../components/ui.jsx';
 import { PostCard } from '../components/Community.jsx';
-import { newestPosts, useCommunity } from '../lib/community.js';
+import { newestPosts, refreshCommunity, useCommunity } from '../lib/community.js';
 
 // Nội dung các khối theo docs/product.md mục 4.
 const NEW_ARRIVALS = ['Kiêu hãnh và định kiến', 'Trước ngày em đến', 'Rừng Na Uy', 'Nhà giả kim'];
@@ -38,6 +38,9 @@ function ScrollRow({ books }) {
 export default function Home() {
   const books = useBooks();
   const { posts } = useCommunity();
+  useEffect(() => {
+    refreshCommunity();
+  }, []);
   return (
     <>
       {/* 1. Banner chính – nền placeholder Soft Sand, phủ Paper Cream */}

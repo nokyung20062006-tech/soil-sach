@@ -5,57 +5,67 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PostCard, PostComposer, useToast } from '../components/Community.jsx';
 import { Avatar, Icon } from '../components/ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
-import { POST_TYPES, SEED_MEMBERS, filterPosts, memberById, mentionedBooks, popularTags, sortFeed, useCommunity } from '../lib/community.js';
+import { POST_TYPES, refreshCommunity, useCommunity } from '../lib/community.js';
 
 const PAGE = 5;
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
 
-function Sidebar({ posts }) {
-  const { users } = useAuth();
-  const tags = popularTags(posts);
-  const books = mentionedBooks(posts);
-  const members = [...SEED_MEMBERS.filter((m) => !m.official).map((m) => memberById(m.id, users)), ...users.filter((u) => !SEED_MEMBERS.some((m) => m.id === u.id))]
-    .sort((a, b) => (b.joinedAt || '').localeCompare(a.joinedAt || ''))
-    .slice(0, 4);
+function Sidebar({ popularTags, mentionedBooks, newMembers }) {
   return (
     <aside className="community__side">
       <div className="side-box">
         <h3>Hashtag phổ biến</h3>
-        <div className="post__tags">
-          {tags.map(([t, n]) => <Link key={t} to={`/cong-dong?tag=${encodeURIComponent(t)}`} className="hashtag">{t} <span className="muted">({n})</span></Link>)}
-        </div>
+        {popularTags.length === 0 ? (
+          <p className="small muted">Chưa có hashtag nào.</p>
+        ) : (
+          <div className="post__tags">
+            {popularTags.map(({ tag, count }) => (
+              <Link key={tag} to={`/cong-dong?tag=${encodeURIComponent(tag)}`} className="hashtag">
+                {tag} <span className="muted">({count})</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
       <div className="side-box">
         <h3>Sách được nhắc nhiều nhất</h3>
-        {books.length === 0 ? <p className="small muted">Chưa có bài nào gắn sách.</p> : (
+        {mentionedBooks.length === 0 ? (
+          <p className="small muted">Chưa có bài nào gắn sách.</p>
+        ) : (
           <ol className="side-list">
-            {books.map(({ book, count }) => (
-              <li key={book.sku}><Link to={`/book/${book.slug}`}>{book.title}</Link> <span className="small muted">· {count} bài</span></li>
+            {mentionedBooks.map((b) => (
+              <li key={b.sku}>
+                <Link to={`/book/${b.slug}`}>{b.title}</Link> <span className="small muted">· {b.count} bài</span>
+              </li>
             ))}
           </ol>
         )}
       </div>
       <div className="side-box">
         <h3>Thành viên mới</h3>
-        <ul className="side-list side-list--members">
-          {members.map((m) => (
-            <li key={m.id}>
-              <Avatar user={m} />
-              <div style={{ minWidth: 0 }}>
-                <Link to={`/u/${m.username}`}>{m.displayName}</Link>
-                <div className="small muted">@{m.username}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {newMembers.length === 0 ? (
+          <p className="small muted">Chưa có thành viên mới.</p>
+        ) : (
+          <ul className="side-list side-list--members">
+            {newMembers.map((m) => (
+              <li key={m.id}>
+                <Avatar user={m} />
+                <div style={{ minWidth: 0 }}>
+                  <Link to={`/u/${m.username}`}>{m.displayName}</Link>
+                  <div className="small muted">@{m.username}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </aside>
   );
 }
 
 export default function Community() {
-  const { posts } = useCommunity();
-  const { requireLogin } = useAuth();
+  const { posts, popularTags, mentionedBooks, newMembers, loaded, loading, error } = useCommunity();
+  const { user, requireLogin } = useAuth();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const type = params.get('loai') || '';
@@ -68,6 +78,9 @@ export default function Community() {
 
   useEffect(() => setInput(q), [q]);
   useEffect(() => setShown(PAGE), [q, type, tag]);
+  useEffect(() => {
+    refreshCommunity({ q, loai: type, tag });
+  }, [q, type, tag, user?.id]);
 
   const setParam = (k, v) => {
     const next = new URLSearchParams(params);
@@ -75,9 +88,8 @@ export default function Community() {
     setParams(next);
   };
 
-  const list = sortFeed(filterPosts(posts, { q, type, tag }));
   // Khi có từ khóa: kết quả mới nhất trước, không ưu tiên bài ghim (mục 3.4).
-  const results = q ? [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : list;
+  const results = q ? [...posts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : posts;
   const visible = results.slice(0, shown);
   const more = results.length > shown;
 
@@ -132,7 +144,11 @@ export default function Community() {
 
       <div className="community">
         <div className="community__feed">
-          {visible.length === 0 ? (
+          {error ? (
+            <p className="field__error" role="alert">{error}</p>
+          ) : !loaded && loading ? (
+            <p className="muted">Đang tải bài viết...</p>
+          ) : visible.length === 0 ? (
             <div className="empty">
               <div className="img-placeholder"><Icon name="chat" /></div>
               <p className="muted">Chưa có bài đăng nào phù hợp. Thử từ khóa khác hoặc xóa bộ lọc.</p>
@@ -145,13 +161,19 @@ export default function Community() {
             </>
           )}
         </div>
-        <Sidebar posts={posts} />
+        <Sidebar popularTags={popularTags} mentionedBooks={mentionedBooks} newMembers={newMembers} />
       </div>
 
       {composing && (
         <PostComposer
           onClose={() => setComposing(false)}
-          onSaved={() => { setComposing(false); setParams({}); window.scrollTo(0, 0); notify('Đã đăng bài. Bài của bạn đã hiện trong Cộng đồng.'); }}
+          onSaved={() => {
+            setComposing(false);
+            if (filtered) setParams({});
+            else refreshCommunity();
+            window.scrollTo(0, 0);
+            notify('Đã đăng bài. Bài của bạn đã hiện trong Cộng đồng.');
+          }}
         />
       )}
       {toastNode}

@@ -10,8 +10,8 @@ import { CATEGORIES } from '../lib/constants.js';
 import { formatDate, formatMoney } from '../lib/format.js';
 import { fetchMyOrders, isValidPhone, orderStatusLabel } from '../lib/orders.js';
 import { BuybackRequests } from './SellBack.jsx';
-import { PostComposer, TypeTag } from '../components/Community.jsx';
-import { commentsOf, deletePost, postsByAuthor, useCommunity } from '../lib/community.js';
+import { HiddenNotice, PostComposer, TypeTag } from '../components/Community.jsx';
+import { deletePost, postsByAuthor, refreshCommunity, useCommunity } from '../lib/community.js';
 
 // Tài khoản – docs/page-specs.md mục 4.4–4.7.
 const SECTIONS = [
@@ -447,10 +447,16 @@ function Security() {
 // Bài đăng của tôi – danh sách bài, có nút sửa và xóa (mục 4.4).
 function MyPosts() {
   const { user } = useAuth();
-  const { posts, comments } = useCommunity();
+  const { posts, loaded, loading } = useCommunity();
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [msg, setMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
+
+  useEffect(() => {
+    refreshCommunity();
+  }, [user.id]);
+
   const mine = postsByAuthor(posts, user.id);
   return (
     <>
@@ -459,15 +465,19 @@ function MyPosts() {
         <Link className="btn btn--small" to="/cong-dong">Xem cộng đồng</Link>
       </div>
       {msg && <p className="ok-text small" role="status">{msg}</p>}
-      {mine.length === 0 ? (
+      {errMsg && <p className="field__error" role="alert">{errMsg}</p>}
+      {!loaded && loading ? (
+        <p className="muted">Đang tải bài đăng...</p>
+      ) : mine.length === 0 ? (
         <p className="muted">{EMPTY_TEXT}</p>
       ) : (
         <ul className="my-posts">
           {mine.map((p) => (
             <li key={p.id} className="panel">
               <div className="my-posts__meta small muted">
-                <TypeTag type={p.type} /> Đăng ngày {formatDate(p.createdAt)} · {p.likedBy.length} lượt thích · {commentsOf(comments, p.id).length} bình luận
+                <TypeTag type={p.type} /> Đăng ngày {formatDate(p.createdAt)} · {p.likesCount ?? 0} lượt thích · {p.commentsCount ?? 0} bình luận
               </div>
+              <HiddenNotice status={p.status} />
               <Link to={`/cong-dong/${p.id}`} className="post__link">
                 {p.title && <strong>{p.title}</strong>}
                 <p className="post__body post__body--clamp" style={{ margin: '4px 0 0' }}>{p.body}</p>
@@ -480,12 +490,22 @@ function MyPosts() {
           ))}
         </ul>
       )}
-      {editing && <PostComposer post={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setMsg('Đã lưu thay đổi.'); }} />}
+      {editing && <PostComposer post={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setErrMsg(''); setMsg('Đã lưu thay đổi.'); }} />}
       {removing && (
         <ConfirmDialog
           title="Xóa bài đăng?" message="Bài đăng và toàn bộ bình luận sẽ bị xóa, không khôi phục được."
           confirmLabel="Xóa bài" cancelLabel="Giữ lại" onCancel={() => setRemoving(null)}
-          onConfirm={() => { deletePost(removing.id, user.id); setRemoving(null); setMsg('Đã xóa bài đăng.'); }}
+          onConfirm={async () => {
+            try {
+              await deletePost(removing.id);
+              setRemoving(null);
+              setErrMsg('');
+              setMsg('Đã xóa bài đăng.');
+            } catch (err) {
+              setRemoving(null);
+              setErrMsg(err?.message || 'Không thể xóa bài đăng.');
+            }
+          }}
         />
       )}
     </>

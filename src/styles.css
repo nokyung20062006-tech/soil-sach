@@ -354,8 +354,9 @@ textarea.input { resize: vertical; }
 .option input { accent-color: var(--burgundy); width: 18px; height: 18px; }
 .option--selected { border-color: var(--burgundy); background: rgba(118, 47, 61, 0.04); }
 .qr-demo { display: flex; gap: 16px; align-items: center; margin-top: 14px; padding: 14px; background: var(--soft-sand); border-radius: 6px; }
-.qr-demo__code { width: 88px; height: 88px; flex-shrink: 0; border: 2px dashed var(--muted-gray); border-radius: 4px; display: grid; place-items: center; color: var(--muted-gray); }
-.qr-demo__code svg { width: 32px; height: 32px; }
+.qr-demo__code { width: 96px; height: 96px; flex-shrink: 0; padding: 6px; background: #fff; border: 1px solid var(--warm-sand); border-radius: 4px; display: grid; place-items: center; }
+.qr-demo__code svg { width: 100%; height: 100%; display: block; }
+@media (max-width: 639px) { .qr-demo { flex-wrap: wrap; } }
 .mini-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 12px; }
 .mini-list li { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: start; }
 .mini-list__img .img-placeholder { padding: 2px; }

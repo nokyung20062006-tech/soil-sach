@@ -157,7 +157,7 @@ export default function OrderTracking() {
             <dl className="kv">
               <div><dt>Người nhận</dt><dd>{order.recipient.name}</dd></div>
               <div><dt>Địa chỉ nhận hàng</dt><dd title={order.recipient.address ? fullAddress(order.recipient) : undefined}>{maskedAddress(order.recipient)}</dd></div>
-              <div><dt>Phương thức thanh toán</dt><dd>{paymentLabel(order.payment)} <DemoTag /></dd></div>
+              <div><dt>Phương thức thanh toán</dt><dd>{paymentLabel(order.payment)}</dd></div>
               <div><dt>Cập nhật gần nhất</dt><dd>{formatDate(order.updatedAt, true)}</dd></div>
               {order.recipient.note && <div><dt>Ghi chú giao hàng</dt><dd>{order.recipient.note}</dd></div>}
             </dl>

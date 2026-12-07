@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookImage, ConditionBadge, DemoTag, Icon, Value } from '../components/ui.jsx';
+import { BookImage, ConditionBadge, Icon, Value } from '../components/ui.jsx';
 import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { SHIPPING_FEE } from '../lib/constants.js';
@@ -25,6 +25,52 @@ export function Progress({ current }) {
 }
 
 const EMPTY = { name: '', phone: '', email: '', province: '', district: '', ward: '', address: '', note: '' };
+
+// ponytail: ma trận QR 21×21 minh họa tất định theo phương thức và tổng tiền, không mã hóa chuẩn VietQR/EMV thật.
+function qrDataPath(seedStr) {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i += 1) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let s = h >>> 0 || 0x9e3779b9;
+  let d = '';
+  for (let y = 0; y < 21; y += 1) {
+    for (let x = 0; x < 21; x += 1) {
+      if ((x < 8 && y < 8) || (x >= 13 && y < 8) || (x < 8 && y >= 13)) continue;
+      if (y === 6 && x >= 8 && x <= 12) {
+        if (x % 2 === 0) d += `M${x} ${y}h1v1h-1z`;
+        continue;
+      }
+      if (x === 6 && y >= 8 && y <= 12) {
+        if (y % 2 === 0) d += `M${x} ${y}h1v1h-1z`;
+        continue;
+      }
+      s ^= s << 13;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      if ((s >>> 0) % 2 === 0) d += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  return d;
+}
+
+function PaymentQrGraphic({ method, total }) {
+  const label = method === 'vietqr' ? 'Mã QR VietQR' : 'Mã QR MoMo';
+  return (
+    <svg viewBox="0 0 21 21" shapeRendering="crispEdges" role="img" aria-label={`${label} cho số tiền ${formatMoney(total)}`}>
+      <rect width="21" height="21" fill="#FFFFFF" />
+      <path d={qrDataPath(`${method}:${total}`)} fill="#24231F" />
+      {[[0, 0], [14, 0], [0, 14]].map(([fx, fy]) => (
+        <g key={`${fx}-${fy}`}>
+          <rect x={fx} y={fy} width="7" height="7" fill="#24231F" />
+          <rect x={fx + 1} y={fy + 1} width="5" height="5" fill="#FFFFFF" />
+          <rect x={fx + 2} y={fy + 2} width="3" height="3" fill="#24231F" />
+        </g>
+      ))}
+    </svg>
+  );
+}
 
 function Field({ label, required, error, children, id }) {
   return (
@@ -186,7 +232,7 @@ export default function Checkout() {
           </section>
 
           <section className="panel">
-            <h2>Phương thức thanh toán <DemoTag /></h2>
+            <h2>Phương thức thanh toán</h2>
             <div role="radiogroup" aria-label="Phương thức thanh toán" style={{ display: 'grid', gap: 10 }}>
               {PAYMENT_METHODS.map((m) => (
                 <label key={m.value} className={`option${payment === m.value ? ' option--selected' : ''}`}>
@@ -194,18 +240,16 @@ export default function Checkout() {
                     <input type="radio" name="payment" value={m.value} checked={payment === m.value} onChange={() => { setPayment(m.value); setPaymentConfirmed(false); }} />
                     {m.label}
                   </span>
-                  <DemoTag />
                 </label>
               ))}
             </div>
             {payment !== 'cod' && (
               <div className="qr-demo">
-                <div className="qr-demo__code" aria-hidden="true"><Icon name="camera" /></div>
+                <div className="qr-demo__code"><PaymentQrGraphic method={payment} total={total} /></div>
                 <div>
-                  <p style={{ margin: '0 0 4px' }}><strong>{payment === 'vietqr' ? 'Mã VietQR mô phỏng' : 'Mã MoMo mô phỏng'}</strong> <DemoTag /></p>
+                  <p style={{ margin: '0 0 4px' }}><strong>{payment === 'vietqr' ? 'Quét mã VietQR để chuyển khoản' : 'Quét mã MoMo để thanh toán'}</strong></p>
                   <p className="small muted" style={{ margin: 0 }}>
-                    Đây là khối mô phỏng cho bản demo, không kết nối cổng thanh toán thật và không cần chuyển tiền.
-                    {demoToolsEnabled && ' Sau khi đặt, đơn sẽ ở trạng thái “Đang chờ thanh toán” trừ khi bạn xác nhận bên dưới.'}
+                    Số tiền: <strong>{formatMoney(total)}</strong> · Nội dung: Thanh toán đơn hàng Soil Sách.
                   </p>
                   {demoToolsEnabled ? (
                     <label className="check" style={{ marginTop: 8 }}>

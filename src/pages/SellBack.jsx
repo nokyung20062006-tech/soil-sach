@@ -241,7 +241,7 @@ function SellForm() {
 
       <section className="panel">
         <h3>Tình trạng <span className="muted small" style={{ fontWeight: 400 }}>(bạn tự khai, Soil Sách kiểm tra lại)</span></h3>
-        <fieldset className="filter-group" id="sb-condition" style={{ borderTop: 'none', paddingTop: 0 }}>
+        <fieldset className="filter-group filter-group--plain" id="sb-condition">
           <legend>Mức độ *</legend>
           <div className="cond-options">
             {CONDITIONS.map((c) => (
@@ -332,6 +332,7 @@ function SellForm() {
           {form.condition
             ? <>Ước tính: <span className="tbd">[TBD: quy tắc tính điểm]</span>. Điểm chính thức do Soil Sách xác nhận.</>
             : 'Điểm ước tính sẽ hiện sau khi bạn nhập tình trạng. Điểm chính thức do Soil Sách xác nhận.'}
+          <Link to="/dieu-khoan#diem-xanh" style={{ marginLeft: 8 }}>Tìm hiểu về Điểm Xanh →</Link>
         </p>
       </div>
 
@@ -388,7 +389,6 @@ export default function SellBack() {
             <div className="info-box"><h3 className="ok-text">Nhận</h3><p style={{ margin: 0 }}>Sách còn đọc được, đủ trang, bìa không rách lớn.</p></div>
             <div className="info-box"><h3 style={{ color: 'var(--burgundy)' }}>Không nhận</h3><p style={{ margin: 0 }}>Sách ẩm mốc, mất trang, sách có ghi chú quá nhiều, sách lậu hoặc in không rõ nguồn.</p></div>
           </div>
-          <p className="small"><span className="tbd">[TBD: xác nhận danh mục nhận và từ chối]</span></p>
         </div>
       </section>
 

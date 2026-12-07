@@ -76,6 +76,7 @@ export default function BookDetail() {
   const isFav = Boolean(user?.favorites.includes(book.sku));
   const mainCat = categoryByName(book.categories[0]);
   const slots = book.photos.length ? book.photos : GALLERY_LABELS.map((label, i) => ({ label, src: i === 0 ? book.cover : null }));
+  const activeSlot = slots[active] || slots[0];
   const hasRealPhotos = book.photos.length > 0 || Boolean(book.cover);
 
   const addToCart = () => {
@@ -114,8 +115,8 @@ export default function BookDetail() {
         <div className="pdp__gallery">
           <div className="pdp__main">
             {book.photos.length
-              ? <BookImage src={slots[active]} title={book.title} />
-              : <BookImage src={slots[active].src} title={book.title} label={slots[active].label} />}
+              ? <BookImage src={activeSlot} title={book.title} />
+              : <BookImage src={activeSlot.src} title={book.title} label={activeSlot.label} />}
             {sold && <SoldBadge className="pdp__sold" />}
           </div>
           <div className="pdp__thumbs">
@@ -151,7 +152,6 @@ export default function BookDetail() {
             <span className="price-old">{formatMoney(book.coverPrice)}</span>
             <span className="badge badge--new">-{discountPercent(book)}%</span>
           </div>
-          <p className="small" style={{ margin: '4px 0 0' }}>Lý do giá: <Value v={book.priceReason} /></p>
 
           {sold ? (
             <p style={{ marginTop: 20 }}><SoldBadge /> <span className="muted small">Cuốn này đã có người đọc tiếp theo.</span></p>

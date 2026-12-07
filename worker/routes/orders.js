@@ -89,24 +89,28 @@ export function mapOrderRow(row, items, maskSensitive = false) {
 
 export async function fetchItemsByOrderCodes(db, codes) {
   if (!codes.length) return new Map();
-  const placeholders = codes.map(() => '?').join(', ');
-  const res = await db
-    .prepare(
-      `SELECT oi.order_code, oi.book_sku AS sku, oi.title, oi.price,
-              b.slug, b.author, b.condition, b.cover_url AS cover, b.cover_price AS coverPrice
-       FROM order_items oi
-       LEFT JOIN books b ON b.sku = oi.book_sku
-       WHERE oi.order_code IN (${placeholders})
-       ORDER BY oi.rowid ASC`
-    )
-    .bind(...codes)
-    .all();
-
   const map = new Map();
-  for (const row of res?.results || []) {
-    const list = map.get(row.order_code) || [];
-    list.push(mapItemRow(row));
-    map.set(row.order_code, list);
+  // D1 giới hạn 100 bind params/query -> chia chunk tối đa 80 mã đơn mỗi lượt.
+  for (let i = 0; i < codes.length; i += 80) {
+    const chunk = codes.slice(i, i + 80);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(
+        `SELECT oi.order_code, oi.book_sku AS sku, oi.title, oi.price,
+                b.slug, b.author, b.condition, b.cover_url AS cover, b.cover_price AS coverPrice
+         FROM order_items oi
+         LEFT JOIN books b ON b.sku = oi.book_sku
+         WHERE oi.order_code IN (${placeholders})
+         ORDER BY oi.rowid ASC`
+      )
+      .bind(...chunk)
+      .all();
+
+    for (const row of res?.results || []) {
+      const list = map.get(row.order_code) || [];
+      list.push(mapItemRow(row));
+      map.set(row.order_code, list);
+    }
   }
   return map;
 }

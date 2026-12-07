@@ -61,6 +61,7 @@ function AccountMenu() {
               {k === 'diem-xanh' && <span className="points-pill">{pointsBalance(user)}</span>}
             </Link>
           ))}
+          {user.role === 'admin' && <Link to="/quan-tri">Quản trị</Link>}
           <button onClick={async () => { await logout(); setOpen(false); navigate('/'); }}>Đăng xuất</button>
         </div>
       )}

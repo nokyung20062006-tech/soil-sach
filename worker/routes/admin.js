@@ -1,12 +1,16 @@
 import { Hono } from 'hono';
-import { bumpSyncStmts, nowIso } from '../lib/db.js';
+import { BUYBACK_STATUS } from '../../shared/constants.js';
+import { bumpSyncStmts, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAdmin } from '../lib/session.js';
-import { transitionBuybackStatus } from './buybacks.js';
-import { loadMappedPost } from './community.js';
+import { mapBuybackRow, transitionBuybackStatus } from './buybacks.js';
+import { POST_SELECT_SQL, loadMappedPost, mapPostRow } from './community.js';
 import { ORDER_STATUS_KEYS, fetchItemsByOrderCodes, mapOrderRow } from './orders.js';
 import { moderateReview } from './reviews.js';
 
+const VALID_BUYBACK_STATUS = new Set(Object.values(BUYBACK_STATUS));
+const VALID_REVIEW_STATUS = new Set(['pending', 'approved', 'rejected']);
+const VALID_POST_FILTER = new Set(['published', 'pending', 'hidden']);
 const VALID_POST_STATUS = new Set(['published', 'hidden']);
 const VALID_CONTACT_STATUS = new Set(['new', 'resolved']);
 
@@ -37,8 +41,124 @@ const mapContactRow = (row) => ({
   createdAt: row.created_at,
 });
 
+const mapAdminReviewRow = (row) => ({
+  id: row.id,
+  bookSku: row.book_sku,
+  bookSlug: row.book_slug || '',
+  bookTitle: row.book_title || row.book_sku,
+  userId: row.user_id,
+  displayName: row.display_name || '',
+  username: row.username || '',
+  avatarUrl: row.avatar_url || '',
+  rating: Number(row.rating),
+  body: row.body || '',
+  images: parseJson(row.images_json, []),
+  status: row.status,
+  verifiedBuyer: Boolean(row.verified_buyer),
+  pointsAwarded: Number(row.points_awarded ?? 0),
+  reviewedAt: row.reviewed_at || null,
+  createdAt: row.created_at,
+});
+
 const adminRoutes = new Hono();
 adminRoutes.use('*', requireAdmin);
+
+adminRoutes.get('/orders', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const rawStatus = (c.req.query('status') || '').trim();
+  let statusFilter = null;
+  if (rawStatus !== '') {
+    statusFilter = parseOrderStatus(rawStatus);
+    if (!statusFilter) return jsonError(c, 400, 'Trạng thái đơn hàng không hợp lệ (0..6).');
+  }
+
+  // ponytail: thêm phân trang khi dữ liệu lớn
+  const sql = statusFilter
+    ? 'SELECT * FROM orders WHERE status = ? ORDER BY created_at DESC, rowid DESC LIMIT 200'
+    : 'SELECT * FROM orders ORDER BY created_at DESC, rowid DESC LIMIT 200';
+  const stmt = c.env.DB.prepare(sql);
+  const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
+  const rows = res?.results || [];
+  const itemsByCode = await fetchItemsByOrderCodes(
+    c.env.DB,
+    rows.map((r) => r.code)
+  );
+  return c.json({ orders: rows.map((row) => mapOrderRow(row, itemsByCode.get(row.code) || [], false)) });
+});
+
+adminRoutes.get('/buybacks', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const statusFilter = (c.req.query('status') || '').trim();
+  if (statusFilter && !VALID_BUYBACK_STATUS.has(statusFilter)) {
+    return jsonError(c, 400, 'Bộ lọc trạng thái thu mua không hợp lệ.');
+  }
+
+  // ponytail: thêm phân trang khi dữ liệu lớn
+  const sql = `
+    SELECT br.*, u.display_name AS seller_display_name, u.username AS seller_username,
+           u.email AS seller_email, u.phone AS seller_phone
+    FROM buyback_requests br
+    JOIN users u ON u.id = br.user_id
+    ${statusFilter ? 'WHERE br.status = ?' : ''}
+    ORDER BY br.created_at DESC, br.rowid DESC
+    LIMIT 200
+  `;
+  const stmt = c.env.DB.prepare(sql);
+  const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
+  const requests = (res?.results || []).map((row) => ({
+    ...mapBuybackRow(row),
+    seller: {
+      id: row.user_id,
+      displayName: row.seller_display_name || '',
+      username: row.seller_username || '',
+      email: row.seller_email || '',
+      phone: row.seller_phone || '',
+    },
+  }));
+  return c.json({ requests });
+});
+
+adminRoutes.get('/reviews', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const statusFilter = (c.req.query('status') || '').trim();
+  if (statusFilter && !VALID_REVIEW_STATUS.has(statusFilter)) {
+    return jsonError(c, 400, 'Bộ lọc trạng thái đánh giá không hợp lệ.');
+  }
+
+  // ponytail: thêm phân trang khi dữ liệu lớn
+  const sql = `
+    SELECT r.*, b.slug AS book_slug, b.title AS book_title,
+           u.display_name, u.username, u.avatar_url
+    FROM book_reviews r
+    LEFT JOIN books b ON b.sku = r.book_sku
+    LEFT JOIN users u ON u.id = r.user_id
+    ${statusFilter ? 'WHERE r.status = ?' : ''}
+    ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC, r.rowid DESC
+    LIMIT 200
+  `;
+  const stmt = c.env.DB.prepare(sql);
+  const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
+  return c.json({ reviews: (res?.results || []).map(mapAdminReviewRow) });
+});
+
+adminRoutes.get('/community/posts', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const statusFilter = (c.req.query('status') || '').trim();
+  if (statusFilter && !VALID_POST_FILTER.has(statusFilter)) {
+    return jsonError(c, 400, 'Bộ lọc trạng thái bài viết không hợp lệ.');
+  }
+
+  // ponytail: thêm phân trang khi dữ liệu lớn
+  const sql = `
+    ${POST_SELECT_SQL}
+    ${statusFilter ? 'WHERE p.status = ?' : ''}
+    ORDER BY p.pinned DESC, p.created_at DESC
+    LIMIT 200
+  `;
+  const stmt = c.env.DB.prepare(sql);
+  const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
+  return c.json({ posts: (res?.results || []).map((row) => mapPostRow(row, false)) });
+});
 
 adminRoutes.post('/orders/:code/status', async (c) => {
   if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
@@ -81,34 +201,53 @@ adminRoutes.post('/orders/:code/status', async (c) => {
   const now = nowIso();
   const isCancelling = row.status !== 'cancelled' && nextStatus === 'cancelled';
   const pointsToRefund = isCancelling && row.user_id ? Number(row.points_used || 0) : 0;
-  const stmts = [
-    c.env.DB
-      .prepare('UPDATE orders SET status = ?, payment_confirmed = ?, cancel_reason = ?, updated_at = ? WHERE code = ?')
-      .bind(nextStatus, paymentConfirmed, cancelReason, now, row.code),
-  ];
+  const stmts = [];
 
   if (isCancelling) {
     stmts.push(
       c.env.DB
         .prepare(
-          'UPDATE books SET available = 1, updated_at = ? WHERE sku IN (SELECT book_sku FROM order_items WHERE order_code = ?)'
+          `UPDATE books SET available = 1, updated_at = ?
+           WHERE sku IN (SELECT book_sku FROM order_items WHERE order_code = ?)
+             AND (SELECT status FROM orders WHERE code = ?) != 'cancelled'`
         )
-        .bind(now, row.code)
+        .bind(now, row.code, row.code)
     );
     if (pointsToRefund > 0) {
       stmts.push(
         c.env.DB
-          .prepare('UPDATE users SET points_balance = points_balance + ?, updated_at = ? WHERE id = ?')
-          .bind(pointsToRefund, now, row.user_id),
+          .prepare(
+            `UPDATE users SET points_balance = points_balance + ?, updated_at = ?
+             WHERE id = ? AND (SELECT status FROM orders WHERE code = ?) != 'cancelled'`
+          )
+          .bind(pointsToRefund, now, row.user_id, row.code),
         c.env.DB
           .prepare(
             `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
-             VALUES (?, ?, ?, ?, 'admin', ?, NULL, ?)`
+             SELECT ?, ?, ?, ?, 'admin', ?, NULL, ?
+             WHERE (SELECT status FROM orders WHERE code = ?) != 'cancelled'`
           )
-          .bind(crypto.randomUUID(), row.user_id, pointsToRefund, `Hoàn Điểm Xanh do hủy đơn ${row.code}`, row.code, now)
+          .bind(
+            crypto.randomUUID(),
+            row.user_id,
+            pointsToRefund,
+            `Hoàn Điểm Xanh do hủy đơn ${row.code}`,
+            row.code,
+            now,
+            row.code
+          )
       );
     }
   }
+
+  const guardNotCancelled = isCancelling || nextStatus !== 'cancelled';
+  stmts.push(
+    c.env.DB
+      .prepare(
+        `UPDATE orders SET status = ?, payment_confirmed = ?, cancel_reason = ?, updated_at = ? WHERE code = ?${guardNotCancelled ? " AND status != 'cancelled'" : ''}`
+      )
+      .bind(nextStatus, paymentConfirmed, cancelReason, now, row.code)
+  );
 
   stmts.push(...bumpSyncStmts(c.env.DB, isCancelling ? ['books', 'orders'] : ['orders'], now));
   await c.env.DB.batch(stmts);
@@ -199,9 +338,10 @@ adminRoutes.get('/contact', async (c) => {
   if (statusFilter && !VALID_CONTACT_STATUS.has(statusFilter)) {
     return jsonError(c, 400, 'Bộ lọc trạng thái liên hệ không hợp lệ.');
   }
+  // ponytail: thêm phân trang khi dữ liệu lớn
   const sql = statusFilter
-    ? 'SELECT * FROM contact_messages WHERE status = ? ORDER BY created_at DESC, rowid DESC'
-    : 'SELECT * FROM contact_messages ORDER BY created_at DESC, rowid DESC';
+    ? 'SELECT * FROM contact_messages WHERE status = ? ORDER BY created_at DESC, rowid DESC LIMIT 200'
+    : 'SELECT * FROM contact_messages ORDER BY created_at DESC, rowid DESC LIMIT 200';
   const stmt = c.env.DB.prepare(sql);
   const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
   return c.json({ messages: (res?.results || []).map(mapContactRow) });

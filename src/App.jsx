@@ -19,6 +19,7 @@ import Community from './pages/Community.jsx';
 import CommunityPost from './pages/CommunityPost.jsx';
 import Contact from './pages/Contact.jsx';
 import PublicProfile from './pages/PublicProfile.jsx';
+import Admin from './pages/Admin.jsx';
 
 export default function App() {
   useEffect(() => {
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="cong-dong/:postId" element={<CommunityPost />} />
         <Route path="lien-he" element={<Contact />} />
         <Route path="u/:username" element={<PublicProfile />} />
+        <Route path="quan-tri" element={<Admin />} />
         {/* Danh mục ở đường dẫn gốc, ví dụ /tinh-cam (docs/product.md mục 5) */}
         <Route path=":categorySlug" element={<BookList mode="category" />} />
         <Route path="*" element={<ComingSoon title="Không tìm thấy trang" />} />

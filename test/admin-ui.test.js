@@ -107,11 +107,12 @@ test('GET /api/admin/{orders,buybacks,reviews,community/posts} chặn 401/403 v�
     )
     .run();
 
-  // Bài cộng đồng hidden để kiểm admin thấy cả bài ẩn
+  // Bài cộng đồng hidden & pending để kiểm admin thấy và xếp pending lên đầu
   db.raw
     .prepare(
       `INSERT INTO community_posts (id, user_id, type, title, body, status, pinned, created_at)
-       VALUES ('p-hidden', 'demo-minhanh', 'cam-nhan', '', 'Bài đăng đang ở trạng thái ẩn để kiểm tra bộ lọc admin.', 'hidden', 0, '2026-12-04T09:00:00Z')`
+       VALUES ('p-hidden', 'demo-minhanh', 'cam-nhan', '', 'Bài đăng đang ở trạng thái ẩn để kiểm tra bộ lọc admin.', 'hidden', 0, '2026-12-04T09:00:00Z'),
+              ('p-pending', 'demo-minhanh', 'cam-nhan', '', 'Bài đăng đang chờ duyệt cũ hơn nhưng phải xếp lên đầu hàng chờ.', 'pending', 0, '2026-11-01T09:00:00Z')`
     )
     .run();
 
@@ -186,18 +187,83 @@ test('GET /api/admin/{orders,buybacks,reviews,community/posts} chặn 401/403 v�
   assert.equal(revFilt.status, 200);
   assert.equal((await revFilt.json()).reviews.length, 1);
 
-  // 4. Community posts (gồm cả hidden)
+  // 4. Community posts (pending lên đầu, gồm cả hidden, lọc ?status=pending)
   const postAll = await app.request('/api/admin/community/posts', { headers: { Cookie: adminCookie } }, env);
   assert.equal(postAll.status, 200);
   const postAllJson = await postAll.json();
+  assert.equal(postAllJson.posts[0].id, 'p-pending');
+  assert.equal(postAllJson.posts[0].status, 'pending');
   assert.ok(postAllJson.posts.some((p) => p.id === 'p-hidden' && p.status === 'hidden'));
   assert.ok(postAllJson.posts.some((p) => p.status === 'published'));
+
+  const postPending = await app.request('/api/admin/community/posts?status=pending', { headers: { Cookie: adminCookie } }, env);
+  assert.equal(postPending.status, 200);
+  const postPendingJson = await postPending.json();
+  assert.equal(postPendingJson.posts.length, 1);
+  assert.equal(postPendingJson.posts[0].id, 'p-pending');
 
   const postHidden = await app.request('/api/admin/community/posts?status=hidden', { headers: { Cookie: adminCookie } }, env);
   assert.equal(postHidden.status, 200);
   const postHiddenJson = await postHidden.json();
   assert.equal(postHiddenJson.posts.length, 1);
   assert.equal(postHiddenJson.posts[0].id, 'p-hidden');
+});
+
+test('POST /api/admin/community/posts/:id/moderate duyệt pending giữ updatedAt=null, không cộng Điểm Xanh, chặn 409 ghim bài chưa duyệt, ẩn tự bỏ ghim', async () => {
+  const db = openTestDb();
+  const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
+
+  db.raw
+    .prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-1', 'admin@soilsach.vn', 'admin', 'Admin', 'Admin', 'admin')")
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO community_posts (id, user_id, type, title, body, status, pinned, created_at, updated_at)
+       VALUES ('p-pend-1', 'demo-minhanh', 'cam-nhan', '', 'Bài viết chờ duyệt để kiểm tra quy trình kiểm duyệt admin.', 'pending', 0, '2026-12-04T09:00:00Z', '2026-12-04T09:00:00Z'),
+              ('p-pend-2', 'demo-minhanh', 'cam-nhan', '', 'Bài viết chờ duyệt thứ hai để kiểm tra từ chối sang ẩn.', 'pending', 0, '2026-12-04T09:05:00Z', '2026-12-04T09:05:00Z')`
+    )
+    .run();
+
+  const adminCookie = await sessionCookieFor('admin-1');
+  const pointsBefore = db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance;
+  const txCountBefore = db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE user_id = 'demo-minhanh'").get().n;
+
+  const mod = (id, body) =>
+    app.request(
+      `/api/admin/community/posts/${id}/moderate`,
+      {
+        method: 'POST',
+        headers: { Cookie: adminCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      env
+    );
+
+  // Chặn 409 khi ghim bài đang pending
+  assert.equal((await mod('p-pend-1', { pinned: true })).status, 409);
+
+  // Duyệt p-pend-1 -> published, updatedAt giữ null (không hiện "· đã sửa"), không cộng Điểm Xanh
+  const approveRes = await mod('p-pend-1', { status: 'published' });
+  assert.equal(approveRes.status, 200);
+  const approved = (await approveRes.json()).post;
+  assert.equal(approved.status, 'published');
+  assert.equal(approved.updatedAt, null);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, pointsBefore);
+  assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE user_id = 'demo-minhanh'").get().n, txCountBefore);
+
+  // Từ chối p-pend-2 -> hidden, chặn 409 nếu ghim bài hidden
+  const rejectRes = await mod('p-pend-2', { status: 'hidden' });
+  assert.equal(rejectRes.status, 200);
+  assert.equal((await rejectRes.json()).post.status, 'hidden');
+  assert.equal((await mod('p-pend-2', { pinned: 1 })).status, 409);
+
+  // Ghim p-pend-1 rồi ẩn (không gửi pinned) -> tự reset pinned: false
+  assert.equal((await (await mod('p-pend-1', { pinned: true })).json()).post.pinned, true);
+  const hidePinned = await mod('p-pend-1', { status: 'hidden' });
+  assert.equal(hidePinned.status, 200);
+  const hiddenPost = (await hidePinned.json()).post;
+  assert.equal(hiddenPost.status, 'hidden');
+  assert.equal(hiddenPost.pinned, false);
 });
 
 test('POST /api/admin/orders/:code/status hủy đơn hoàn sách + Điểm Xanh đúng 1 lần, chặn 409 sau cancelled và chống trùng điểm khi race batch', async () => {

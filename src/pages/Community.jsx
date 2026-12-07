@@ -173,12 +173,16 @@ export default function Community() {
       {composing && (
         <PostComposer
           onClose={() => setComposing(false)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setComposing(false);
             if (filtered) setParams({});
             else refreshCommunity();
             window.scrollTo(0, 0);
-            notify('Đã đăng bài. Bài của bạn đã hiện trong Cộng đồng.');
+            notify(
+              saved?.status === 'published'
+                ? 'Đã đăng bài. Bài của bạn đã hiện trong Cộng đồng.'
+                : 'Đã gửi bài đăng. Bài của bạn đang chờ Soil Sách duyệt.'
+            );
           }}
         />
       )}

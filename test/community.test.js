@@ -218,6 +218,8 @@ test('POST /api/community/posts: chặn 401, chặn SĐT/link 400, chặn user t
   assert.equal(okRes.status, 201);
   const { post } = await okRes.json();
   assert.equal(post.author.id, 'demo-minhanh');
+  assert.equal(post.status, 'pending');
+  assert.equal(post.pinned, false);
   assert.equal(post.book.sku, 'SOIL-009');
   assert.deepEqual(post.images, ['/api/media/community/demo-minhanh/pic1.webp']);
   assert.deepEqual(post.tags, ['#camnhan', '#matbiec']);
@@ -225,9 +227,29 @@ test('POST /api/community/posts: chặn 401, chặn SĐT/link 400, chặn user t
 
   const afterSync = db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'community'").get().version;
   assert.equal(afterSync, beforeSync + 1);
+
+  // Admin đăng 'thong-bao' + pinned: true -> vẫn vào pending và pinned: false
+  db.raw
+    .prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-post', 'adminp@soilsach.vn', 'admin', 'Admin', 'Admin', 'adminp')")
+    .run();
+  const adminCookie = await sessionCookieFor('admin-post');
+  const adminPostRes = await app.request('/api/community/posts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      type: 'thong-bao',
+      title: 'Thông báo lịch kiểm sách cuối tuần',
+      pinned: true,
+      body: 'Soil Sách tạm nghỉ kiểm kê kho sách vào sáng Chủ nhật tuần này nhé.',
+    }),
+  }, env);
+  assert.equal(adminPostRes.status, 201);
+  const adminPost = (await adminPostRes.json()).post;
+  assert.equal(adminPost.status, 'pending');
+  assert.equal(adminPost.pinned, false);
 });
 
-test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 2 + chặn SĐT/link + chặn parentId khác bài', async () => {
+test('PATCH/DELETE phân quyền 403, kiểm duyệt pending/hidden chặn tương tác 409/404, like bài & comment, comments gộp cấp 2', async () => {
   const db = openTestDb();
   const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
   db.raw.prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-1', 'admin@soilsach.vn', 'admin', 'Admin', 'Admin', 'admin')").run();
@@ -236,7 +258,7 @@ test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 
   const ngocDiepCookie = await sessionCookieFor('demo-ngocdiep');
   const adminCookie = await sessionCookieFor('admin-1');
 
-  // Minh Anh tạo bài mới
+  // Minh Anh tạo bài mới -> mặc định status = 'pending', pinned = false
   const createRes = await app.request('/api/community/posts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: minhAnhCookie },
@@ -248,6 +270,37 @@ test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 
     }),
   }, env);
   const { post } = await createRes.json();
+  assert.equal(post.status, 'pending');
+  assert.equal(post.pinned, false);
+
+  // Bài pending: ẩn khỏi GET /posts của người khác & Admin, nhưng tác giả thấy; GET /posts/:id tác giả & Admin xem được, người ngoài -> 404
+  assert.equal((await (await app.request('/api/community/posts', { headers: { Cookie: ngocDiepCookie } }, env)).json()).posts.some((p) => p.id === post.id), false);
+  assert.equal((await (await app.request('/api/community/posts', { headers: { Cookie: adminCookie } }, env)).json()).posts.some((p) => p.id === post.id), false);
+  assert.equal((await (await app.request('/api/community/posts', { headers: { Cookie: minhAnhCookie } }, env)).json()).posts.some((p) => p.id === post.id), true);
+  assert.equal((await app.request(`/api/community/posts/${post.id}`, { headers: { Cookie: ngocDiepCookie } }, env)).status, 404);
+  assert.equal((await app.request(`/api/community/posts/${post.id}`, { headers: { Cookie: minhAnhCookie } }, env)).status, 200);
+  assert.equal((await app.request(`/api/community/posts/${post.id}`, { headers: { Cookie: adminCookie } }, env)).status, 200);
+
+  // Chặn tương tác khi pending: người ngoài -> 404, tác giả & admin -> 409
+  assert.equal((await app.request(`/api/community/posts/${post.id}/like`, { method: 'POST', headers: { Cookie: ngocDiepCookie } }, env)).status, 404);
+  assert.equal((await app.request(`/api/community/posts/${post.id}/like`, { method: 'POST', headers: { Cookie: minhAnhCookie } }, env)).status, 409);
+  assert.equal((await app.request(`/api/community/posts/${post.id}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ body: 'Bình luận thử khi đang chờ duyệt.' }),
+  }, env)).status, 409);
+
+  // Admin duyệt đăng và ghim bài
+  const approveRes = await app.request(`/api/admin/community/posts/${post.id}/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'published', pinned: true }),
+  }, env);
+  assert.equal(approveRes.status, 200);
+  const approved = (await approveRes.json()).post;
+  assert.equal(approved.status, 'published');
+  assert.equal(approved.pinned, true);
+  assert.equal(approved.updatedAt, null);
 
   // Ngọc Diệp & Admin đều không được PATCH bài của Minh Anh -> 403
   for (const cookie of [ngocDiepCookie, adminCookie]) {
@@ -263,7 +316,7 @@ test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 
     assert.equal(patchForbidden.status, 403);
   }
 
-  // Minh Anh PATCH thành công -> có updatedAt
+  // Minh Anh PATCH bài đang pinned: không bị 403, bài chuyển về pending & pinned = false, giữ updatedAt
   const patchOk = await app.request(`/api/community/posts/${post.id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Cookie: minhAnhCookie },
@@ -277,7 +330,21 @@ test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 
   assert.equal(patchOk.status, 200);
   const patched = (await patchOk.json()).post;
   assert.equal(patched.title, 'Tìm tập truyện ngắn đọc cuối tuần');
+  assert.equal(patched.status, 'pending');
+  assert.equal(patched.pinned, false);
   assert.ok(patched.updatedAt);
+
+  // Khi về pending sau sửa: Ngọc Diệp tương tác -> 404, Minh Anh -> 409
+  assert.equal((await app.request(`/api/community/posts/${post.id}/like`, { method: 'POST', headers: { Cookie: ngocDiepCookie } }, env)).status, 404);
+  assert.equal((await app.request(`/api/community/posts/${post.id}/like`, { method: 'POST', headers: { Cookie: minhAnhCookie } }, env)).status, 409);
+
+  // Admin duyệt lại published -> Ngọc Diệp mới like/comment thành công
+  const reapproveRes = await app.request(`/api/admin/community/posts/${post.id}/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'published' }),
+  }, env);
+  assert.equal(reapproveRes.status, 200);
 
   // Toggle like bài viết
   const like1 = await app.request(`/api/community/posts/${post.id}/like`, {
@@ -353,6 +420,17 @@ test('PATCH/DELETE phân quyền 403, like bài & comment, comments gộp cấp 
   const detail = await detailRes.json();
   assert.equal(detail.post.commentsCount, 3);
   assert.equal(detail.comments.length, 3);
+
+  // Admin ẩn bài -> chặn like/comment/like comment (tác giả/admin 409, người ngoài 404)
+  const hideRes = await app.request(`/api/admin/community/posts/${post.id}/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'hidden' }),
+  }, env);
+  assert.equal(hideRes.status, 200);
+  assert.equal((await app.request(`/api/community/comments/${rootComment.id}/like`, { method: 'POST', headers: { Cookie: minhAnhCookie } }, env)).status, 409);
+  assert.equal((await app.request(`/api/community/comments/${rootComment.id}/like`, { method: 'POST', headers: { Cookie: ngocDiepCookie } }, env)).status, 404);
+  assert.equal((await app.request(`/api/community/posts/${post.id}/like`, { method: 'POST', headers: { Cookie: adminCookie } }, env)).status, 409);
 
   // User khác DELETE -> 403
   const delForbidden = await app.request(`/api/community/posts/${post.id}`, {

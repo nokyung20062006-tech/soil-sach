@@ -8,6 +8,7 @@ import {
   PostActions,
   PostAuthor,
   PostComposer,
+  PostStatusBadge,
   TaggedBook,
   TypeTag,
   imageLabel,
@@ -99,7 +100,7 @@ export default function CommunityPost() {
         <div className="empty">
           <div className="img-placeholder"><Icon name="chat" /></div>
           <h1>Không tìm thấy bài đăng</h1>
-          <p className="muted">Bài này có thể đã bị xóa hoặc đang bị ẩn.</p>
+          <p className="muted">Bài này có thể đã bị xóa, chưa được duyệt hoặc đang bị ẩn.</p>
           <Link className="btn btn--primary" to="/cong-dong">Về Cộng đồng</Link>
         </div>
       </div>
@@ -127,7 +128,10 @@ export default function CommunityPost() {
           )}
         </div>
         <HiddenNotice status={post.status} />
-        <TypeTag type={post.type} />
+        <div className="post__byline">
+          <TypeTag type={post.type} />
+          <PostStatusBadge status={post.status} />
+        </div>
         {post.title && <h1 className="post__title post__title--full">{post.title}</h1>}
         <div className="post__body">{post.body.split('\n').filter(Boolean).map((para, i) => <p key={i}>{para}</p>)}</div>
         <Gallery images={post.images} title={post.title || post.body.slice(0, 40)} />
@@ -142,7 +146,7 @@ export default function CommunityPost() {
 
       <CommentSection post={post} comments={comments} notify={notify} />
 
-      {editing && <PostComposer post={post} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); notify('Đã lưu thay đổi.'); }} />}
+      {editing && <PostComposer post={post} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); notify('Đã lưu thay đổi. Bài viết đang chờ Soil Sách duyệt lại.'); }} />}
       {confirmDelete && (
         <ConfirmDialog
           title="Xóa bài đăng?"

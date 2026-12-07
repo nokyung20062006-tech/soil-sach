@@ -152,7 +152,7 @@ adminRoutes.get('/community/posts', async (c) => {
   const sql = `
     ${POST_SELECT_SQL}
     ${statusFilter ? 'WHERE p.status = ?' : ''}
-    ORDER BY p.pinned DESC, p.created_at DESC
+    ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.pinned DESC, p.created_at DESC
     LIMIT 200
   `;
   const stmt = c.env.DB.prepare(sql);
@@ -309,6 +309,10 @@ adminRoutes.post('/community/posts/:id/moderate', async (c) => {
     nextStatus = clean;
   }
 
+  if (nextStatus !== 'published' && (body.pinned === true || body.pinned === 1)) {
+    return jsonError(c, 409, 'Chỉ có thể ghim bài viết đã được duyệt đăng.');
+  }
+
   let nextPinned = Number(row.pinned);
   if (body.pinned !== undefined) {
     if (body.pinned === 0 || body.pinned === 1) {
@@ -318,13 +322,15 @@ adminRoutes.post('/community/posts/:id/moderate', async (c) => {
     } else {
       return jsonError(c, 400, 'Giá trị pinned không hợp lệ.');
     }
+  } else if (nextStatus === 'hidden') {
+    nextPinned = 0;
   }
 
   const now = nowIso();
   await c.env.DB.batch([
     c.env.DB
-      .prepare('UPDATE community_posts SET status = ?, pinned = ?, updated_at = ? WHERE id = ?')
-      .bind(nextStatus, nextPinned, now, id),
+      .prepare('UPDATE community_posts SET status = ?, pinned = ? WHERE id = ?')
+      .bind(nextStatus, nextPinned, id),
     ...bumpSyncStmts(c.env.DB, ['community'], now),
   ]);
 

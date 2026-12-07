@@ -16,12 +16,14 @@ soil-sach/
 │   └── deploy.yml
 ├── docs/
 │   ├── specs/01-cloudflare-workers-architecture.md
-│   ├── tickets/T01.md .. T10.md
+│   ├── tickets/T01.md .. T12.md
 │   ├── progress.md
 │   └── onboarding-cloudflare.md
 ├── migrations/
 │   ├── 0001_init.sql
-│   └── 0002_seed.sql
+│   ├── 0002_seed.sql
+│   ├── 0003_contact_status.sql
+│   └── 0004_books_real_data.sql
 ├── shared/
 │   ├── constants.js
 │   └── rules.js
@@ -58,7 +60,8 @@ soil-sach/
 │   ├── buybacks-reviews.test.js
 │   ├── community.test.js
 │   ├── sync-admin-public.test.js
-│   └── admin-ui.test.js
+│   ├── admin-ui.test.js
+│   └── books-real-data.test.js
 ├── src/
 │   ├── lib/api.js
 │   ├── lib/sync.js

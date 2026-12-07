@@ -129,9 +129,9 @@ Trạng thái lấy từ dữ liệu, không phải nội dung tĩnh. Khi Soil S
 
 | Kênh | Nội dung hiển thị | Ghi chú |
 | :---- | :---- | :---- |
-| Hotline và Zalo | [TBD: số điện thoại] · [TBD: khung giờ hỗ trợ] | Nút "Gọi" trên mobile |
-| Email | [TBD: địa chỉ email] | Nút "Sao chép" |
-| Facebook | [TBD: link fanpage] | Mở tab mới |
+| Hotline và Zalo | 0900 000 000 · [TBD: khung giờ hỗ trợ] | Nút "Gọi" (`tel:0900000000`) trên mobile |
+| Email | hello@soilsach.example | Link `mailto:` + nút "Sao chép" |
+| Mạng xã hội | Facebook Soil Sách · Instagram @soilsach.vn · TikTok @soilsach.vn | Hiển thị text/handle gọn |
 | Điểm nhận sách | [TBD: địa chỉ điểm hẹn] | Chỉ hiện khi đã có điểm |
 
 4. **Form liên hệ:**

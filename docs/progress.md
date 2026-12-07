@@ -2,9 +2,9 @@
 
 - **Spec chuẩn:** [01-cloudflare-workers-architecture.md](specs/01-cloudflare-workers-architecture.md)
 - **Cập nhật lần cuối:** 07/12/2026
-- **Trạng thái hiện tại:** `T01`–`T10` đã hoàn tất và merge vào `main`; `T11` đã qua Audit/Reviewer/Kiến trúc sư và chuẩn bị merge `main`.
+- **Trạng thái hiện tại:** `T01`–`T11` đã merge vào `main`; `T12` đã qua Audit/Reviewer/Kiến trúc sư và chuẩn bị merge `main`.
 
-## Bảng theo dõi Tickets (`T01`–`T11` — Vertical Slices)
+## Bảng theo dõi Tickets (`T01`–`T12` — Vertical Slices)
 
 | ID | Tiêu đề | Nhánh con | Phụ thuộc | Trạng thái | Cổng phát hành | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -18,7 +18,8 @@
 | [T08](tickets/T08.md) | Liên hệ, Hồ sơ công khai, Sync & Demo/Admin (Fullstack) | `feat/t08-contact-profile-sync` | `T06`, `T07` | `Đã merge main` | Audit: ĐẠT HẾT; Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG | Backend + SPA + `sync-admin-public.test.js` |
 | [T09](tickets/T09.md) | CI/CD GitHub Actions, Onboarding Cloudflare & Kiểm tra phát hành | `ci/t09-github-actions-onboarding` | `T08` | `Đã merge main` | Audit: ĐẠT HẾT (35/35); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | CI/CD (`ci.yml`, `deploy.yml`) + `onboarding-cloudflare.md` + `README.md`; deploy thật chờ chủ repo onboard Cloudflare |
 | [T10](tickets/T10.md) | Trang quản trị `/quan-tri` & Admin GET APIs (Fullstack) | `feat/t10-admin-ui` | `T08`, `T09` | `Đã merge main` | Audit: ĐẠT HẾT (38/38); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | 4 endpoint `GET /api/admin/*` + `src/pages/Admin.jsx` + `admin-ui.test.js` |
-| [T11](tickets/T11.md) | Dữ liệu xuất bản & ảnh thật cho 15 sách (Feedback1) | `feat/t11-books-real-data` | `T04`, `T10` | `Sẵn sàng merge main` | Audit: ĐẠT HẾT (40/40); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG | `public/books/`, `data/books.json`, `0004_books_real_data.sql`, `BookDetail.jsx`, `books-real-data.test.js` |
+| [T11](tickets/T11.md) | Dữ liệu xuất bản & ảnh thật cho 15 sách (Feedback1) | `feat/t11-books-real-data` | `T04`, `T10` | `Đã merge main` | Audit: ĐẠT HẾT (40/40); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `public/books/`, `data/books.json`, `0004_books_real_data.sql`, `BookDetail.jsx`, `books-real-data.test.js` |
+| [T12](tickets/T12.md) | Sửa lỗi UI, nội dung & đồng bộ Feedback1 | `feat/t12-feedback1-ui-fixes` | `T11` | `Sẵn sàng merge main` | Audit: ĐẠT HẾT (41/41); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG | Vá `.filter-group`, `"Bạn có biết?"`, đổi chéo `Khá`/`Cũ`, Bán lại sách, Liên hệ/Footer/Điều khoản |
 
 ## Thứ tự Cổng phát hành (theo `AGENTS.md`)
 

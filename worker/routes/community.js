@@ -99,6 +99,18 @@ function canViewPost(row, user) {
   return Boolean(user && (user.id === row.user_id || user.role === 'admin'));
 }
 
+function interactionGuard(c, row, user, notFoundMsg) {
+  if (!canViewPost(row, user)) return jsonError(c, 404, notFoundMsg);
+  if (row.status !== 'published') {
+    return jsonError(
+      c,
+      409,
+      row.status === 'pending' ? 'Bài đăng đang chờ duyệt, chưa thể tương tác.' : 'Bài đăng đã bị ẩn, không thể tương tác.'
+    );
+  }
+  return null;
+}
+
 function validatePostPayload(payload, user, allowDemo, existingImages = []) {
   const type = typeof payload.type === 'string' ? payload.type.trim() : '';
   if ((type === 'thong-bao' || payload.pinned === true) && user.role !== 'admin') {
@@ -246,10 +258,10 @@ communityRoutes.get('/posts', async (c) => {
       .prepare(
         `${POST_SELECT_SQL}
          WHERE p.status = 'published'
-            OR (? IS NOT NULL AND (p.user_id = ? OR ? = 'admin'))
+            OR (? IS NOT NULL AND p.user_id = ?)
          ORDER BY p.pinned DESC, p.created_at DESC`
       )
-      .bind(user?.id ?? null, user?.id ?? null, user?.role ?? null)
+      .bind(user?.id ?? null, user?.id ?? null)
       .all(),
     c.env.DB
       .prepare(
@@ -365,7 +377,7 @@ communityRoutes.post('/posts', requireAuth, async (c) => {
         `INSERT INTO community_posts (
            id, user_id, type, title, body, book_sku, images_json, tags_json,
            status, pinned, likes_count, comments_count, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, 0, 0, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, 0, ?, ?)`
       )
       .bind(
         id,
@@ -376,7 +388,6 @@ communityRoutes.post('/posts', requireAuth, async (c) => {
         data.bookSku,
         JSON.stringify(data.images),
         JSON.stringify(data.tags),
-        data.pinned,
         now,
         now
       ),
@@ -403,7 +414,7 @@ communityRoutes.patch('/posts/:id', requireAuth, async (c) => {
 
   const allowDemo = c.env?.ALLOW_DEMO_TOOLS === 'true';
   const existingImages = parseJson(existing.images_json, []);
-  const check = validatePostPayload({ ...payload, pinned: Boolean(existing.pinned) }, user, allowDemo, existingImages);
+  const check = validatePostPayload({ ...payload, pinned: payload.pinned === true }, user, allowDemo, existingImages);
   if (check.status !== 200) {
     return jsonError(c, check.status, check.error, check.fieldErrors);
   }
@@ -427,7 +438,7 @@ communityRoutes.patch('/posts/:id', requireAuth, async (c) => {
     c.env.DB
       .prepare(
         `UPDATE community_posts
-         SET type = ?, title = ?, body = ?, book_sku = ?, images_json = ?, tags_json = ?, updated_at = ?
+         SET type = ?, title = ?, body = ?, book_sku = ?, images_json = ?, tags_json = ?, status = 'pending', pinned = 0, updated_at = ?
          WHERE id = ?`
       )
       .bind(
@@ -476,9 +487,8 @@ communityRoutes.post('/posts/:id/like', requireAuth, async (c) => {
     .prepare('SELECT id, user_id, status FROM community_posts WHERE id = ? LIMIT 1')
     .bind(id)
     .first();
-  if (!canViewPost(postRow, user)) {
-    return jsonError(c, 404, 'Không tìm thấy bài đăng.');
-  }
+  const guard = interactionGuard(c, postRow, user, 'Không tìm thấy bài đăng.');
+  if (guard) return guard;
 
   const existing = await c.env.DB
     .prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ? LIMIT 1')
@@ -510,9 +520,8 @@ communityRoutes.post('/posts/:id/comments', requireAuth, async (c) => {
     .prepare('SELECT id, user_id, status FROM community_posts WHERE id = ? LIMIT 1')
     .bind(postId)
     .first();
-  if (!canViewPost(postRow, user)) {
-    return jsonError(c, 404, 'Không tìm thấy bài đăng.');
-  }
+  const guard = interactionGuard(c, postRow, user, 'Không tìm thấy bài đăng.');
+  if (guard) return guard;
 
   const payload = await readJson(c);
   if (!payload) return jsonError(c, 400, 'Dữ liệu gửi lên không hợp lệ.');
@@ -605,9 +614,13 @@ communityRoutes.post('/comments/:id/like', requireAuth, async (c) => {
     )
     .bind(commentId)
     .first();
-  if (!row || !canViewPost({ status: row.post_status, user_id: row.post_user_id }, user)) {
-    return jsonError(c, 404, 'Không tìm thấy bình luận.');
-  }
+  const guard = interactionGuard(
+    c,
+    row && { status: row.post_status, user_id: row.post_user_id },
+    user,
+    'Không tìm thấy bình luận.'
+  );
+  if (guard) return guard;
 
   const existing = await c.env.DB
     .prepare('SELECT 1 FROM comment_likes WHERE comment_id = ? AND user_id = ? LIMIT 1')

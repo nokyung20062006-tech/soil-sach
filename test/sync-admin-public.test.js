@@ -146,12 +146,13 @@ test('GET /api/users/:username ẩn PII, kiểm shelf công khai/riêng tư, 3 s
     )
     .run();
 
-  // Lưu yêu thích SOIL-001, thêm 1 bài hidden, 1 đơn completed (2 cuốn), 1 đơn pending (1 cuốn), 1 review approved + 1 pending
+  // Lưu yêu thích SOIL-001, thêm 1 bài hidden + 1 bài pending, 1 đơn completed (2 cuốn), 1 đơn pending (1 cuốn), 1 review approved + 1 pending
   db.raw.prepare("INSERT INTO user_favorites (user_id, book_sku) VALUES ('demo-minhanh', 'SOIL-001')").run();
   db.raw
     .prepare(
       `INSERT INTO community_posts (id, user_id, type, title, body, status)
-       VALUES ('p-priv', 'demo-minhanh', 'cam-nhan', '', 'Bài viết đang bị ẩn không được hiện ở hồ sơ công khai.', 'hidden')`
+       VALUES ('p-priv', 'demo-minhanh', 'cam-nhan', '', 'Bài viết đang bị ẩn không được hiện ở hồ sơ công khai.', 'hidden'),
+              ('p-pend', 'demo-minhanh', 'cam-nhan', '', 'Bài viết đang chờ duyệt không được hiện ở hồ sơ công khai.', 'pending')`
     )
     .run();
   db.raw

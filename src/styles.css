@@ -129,7 +129,8 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 1023px) { .book-grid { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
 @media (max-width: 639px) { .book-grid { grid-template-columns: repeat(2, 1fr); gap: 16px; } }
 
-.row-scroll { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 72px) / 4); gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: thin; }
+.row-scroll { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 72px) / 4); gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: none; -ms-overflow-style: none; }
+.row-scroll::-webkit-scrollbar { display: none; }
 .row-scroll > * { scroll-snap-align: start; }
 @media (max-width: 1023px) { .row-scroll { grid-auto-columns: calc((100% - 40px) / 3); gap: 20px; } }
 @media (max-width: 639px) { .row-scroll { grid-auto-columns: calc((100% - 16px) / 2); gap: 16px; } }

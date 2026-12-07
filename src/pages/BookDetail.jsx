@@ -9,17 +9,17 @@ import { SHIPPING_FEE, categoryByName } from '../lib/constants.js';
 import { useCart } from '../lib/cart.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import ReviewForm from '../components/ReviewForm.jsx';
-import { discountPercent, formatMoney } from '../lib/format.js';
+import { discountPercent, formatMoney, isTbd } from '../lib/format.js';
 import { usePollSync } from '../lib/sync.js';
 
 // Trang chi tiết sách – docs/product.md mục 6.
 const GALLERY_LABELS = ['Ảnh bìa trước', 'Ảnh vết hư / ruột', 'Ảnh bìa sau'];
 const CHECKLIST = [
-  ['yellowing', 'Ố vàng'],
-  ['markings', 'Ghi chú, gạch chân'],
-  ['coverTear', 'Rách bìa'],
-  ['clearPrint', 'Chữ in rõ ràng, không mất chữ'],
-  ['missingPages', 'Mất trang'],
+  ['yellowing', 'Ố vàng', 'Không'],
+  ['markings', 'Ghi chú, gạch chân', 'Không'],
+  ['coverTear', 'Rách bìa', 'Không'],
+  ['clearPrint', 'Chữ in rõ ràng, không mất chữ', 'Có'],
+  ['missingPages', 'Mất trang', 'Không'],
 ];
 
 export default function BookDetail() {
@@ -140,11 +140,12 @@ export default function BookDetail() {
           <div className="cond-box">
             <ConditionBadge condition={book.condition} />
             <ul className="cond-list">
-              {CHECKLIST.map(([key, label]) => (
-                <li key={key}><span>{label}</span><strong>{book.checklist ? book.checklist[key] : <span className="tbd">[TBD]</span>}</strong></li>
-              ))}
+              {CHECKLIST.map(([key, label, fallback]) => {
+                const rawVal = book.checklist?.[key];
+                return <li key={key}><span>{label}</span><strong>{!rawVal || isTbd(rawVal) ? fallback : rawVal}</strong></li>;
+              })}
             </ul>
-            <p className="small" style={{ margin: 0 }}><strong>Ghi chú của người bán:</strong> <Value v={book.sellerNote} /></p>
+            <p className="small" style={{ margin: 0 }}><strong>Ghi chú của người bán:</strong> {!book.sellerNote || isTbd(book.sellerNote) ? 'Không' : book.sellerNote}</p>
           </div>
 
           <div className="pdp__price">

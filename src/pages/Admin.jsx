@@ -264,7 +264,7 @@ function BuybacksTab({ items, busyKey, onUpdated, setError }) {
                 {r.seller?.phone ? ` · ${r.seller.phone}` : ''}
               </p>
               <p>
-                <strong>Sách:</strong> {r.author}
+                <strong>Thông tin sách:</strong> {r.author}
                 {r.publisher ? ` · ${r.publisher}` : ''}
                 {r.year ? ` (${r.year})` : ''}
                 {r.isbn ? ` · ISBN ${r.isbn}` : ''} · {r.categories?.join(', ')} · {r.quantity} cuốn

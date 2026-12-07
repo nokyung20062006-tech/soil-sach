@@ -733,7 +733,7 @@ main { padding-bottom: 64px; }
 .admin-thumbs img { width: 64px; height: 64px; object-fit: cover; }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--warm-sand); padding-top: 12px; }
 .admin-select { width: auto; min-width: 210px; padding: 8px 12px; }
-.admin-points { width: 150px; padding: 8px 12px; }
+.admin-points { width: 185px; padding: 8px 12px; }
 .admin-reason { flex: 1; min-width: 200px; padding: 8px 12px; }
 @media (max-width: 1023px) {
   .admin-select { min-width: 180px; }

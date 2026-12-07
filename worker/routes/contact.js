@@ -59,8 +59,7 @@ contactRoutes.post('/', async (c) => {
   return c.json(
     {
       id,
-      demo: true,
-      message: 'Demo: Soil Sách đã ghi nhận yêu cầu của bạn.',
+      message: 'Soil Sách đã ghi nhận yêu cầu của bạn.',
     },
     201
   );

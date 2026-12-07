@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { CONDITIONS, SHIPPING_FEE } from '../shared/constants.js';
 import { contentRuleError, isValidPhone, normalize } from '../shared/rules.js';
 
-test('SHIPPING_FEE giữ nguyên 25.000đ', () => {
-  assert.equal(SHIPPING_FEE, 25000);
+test('SHIPPING_FEE là 20.000đ', () => {
+  assert.equal(SHIPPING_FEE, 20000);
 });
 
 test('isValidPhone kiểm tra đúng SĐT Việt Nam và chuẩn hóa +84/khoảng trắng', () => {

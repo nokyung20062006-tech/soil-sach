@@ -76,8 +76,7 @@ button { font: inherit; cursor: pointer; }
 .header { position: sticky; top: 0; z-index: 50; background: var(--paper-cream); border-bottom: 1px solid var(--warm-sand); }
 .header__inner { display: flex; align-items: center; gap: 24px; height: 68px; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--warm-ink); flex-shrink: 0; }
-.logo img { height: 40px; width: auto; border-radius: 2px; }
-.logo span { font-family: var(--font-heading); font-weight: 600; font-size: 1.35rem; }
+.logo img { height: 42px; width: auto; max-width: 170px; border-radius: 2px; mix-blend-mode: multiply; }
 .nav { display: flex; gap: 20px; align-items: center; flex: 1; }
 .nav a, .nav button.nav__trigger { color: var(--warm-ink); text-decoration: none; font-size: 0.95rem; background: none; border: none; padding: 6px 0; }
 .nav a:hover, .nav a.active, .nav button.nav__trigger:hover { color: var(--burgundy); }
@@ -99,6 +98,10 @@ button { font: inherit; cursor: pointer; }
   .nav.open { display: flex; }
   .nav a, .nav button.nav__trigger { padding: 10px 0; text-align: left; }
   .nav__menu { position: static; border: none; box-shadow: none; padding: 0 0 0 12px; background: none; }
+}
+@media (max-width: 639px) {
+  .header__inner { gap: 12px; }
+  .logo img { height: 36px; max-width: 140px; object-fit: contain; }
 }
 
 /* Form */

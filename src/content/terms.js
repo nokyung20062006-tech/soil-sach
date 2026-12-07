@@ -43,7 +43,7 @@ export const TERMS_SECTIONS = [
     "title": "Giao hàng",
     "paragraphs": [
       "Mỗi cuốn sách tại Soil Sách đều được chuẩn bị cẩn thận trước khi gửi đi. Chúng mình sẽ cố gắng đóng gói sản phẩm phù hợp để hạn chế tình trạng cong góc, trầy bìa hoặc hư hỏng trong quá trình vận chuyển.",
-      "Sách được gửi đi trong [TBD: xác nhận 1–2 ngày làm việc], với phí giao hàng đồng giá được hiển thị tại bước thanh toán và trong thông tin xác nhận đơn hàng. Thời gian nhận hàng thực tế có thể thay đổi tùy theo địa chỉ nhận hàng, đơn vị vận chuyển và các yếu tố khách quan.",
+      "Sách được gửi đi trong 1–2 ngày làm việc, với phí giao hàng đồng giá được hiển thị tại bước thanh toán và trong thông tin xác nhận đơn hàng. Thời gian nhận hàng thực tế có thể thay đổi tùy theo địa chỉ nhận hàng, đơn vị vận chuyển và các yếu tố khách quan.",
       "Sau khi đặt hàng thành công, bạn có thể sử dụng mã đơn hàng để theo dõi quá trình xử lý và giao nhận tại mục **Theo dõi đơn hàng** trên website. Nếu cần thay đổi địa chỉ hoặc thông tin nhận hàng, bạn vui lòng liên hệ Soil Sách sớm nhất có thể. Việc điều chỉnh sẽ phụ thuộc vào tình trạng xử lý của đơn hàng tại thời điểm tiếp nhận yêu cầu."
     ]
   },
@@ -52,9 +52,9 @@ export const TERMS_SECTIONS = [
     "title": "Đổi trả và hoàn tiền",
     "paragraphs": [
       "Chúng mình hiểu rằng đôi khi cuốn sách bạn nhận được có thể chưa đúng như mong đợi. Vì vậy, Soil Sách hỗ trợ đổi trả trong những trường hợp sản phẩm được giao không đúng với đơn hàng, bị thiếu, hư hỏng đáng kể trong quá trình vận chuyển hoặc có tình trạng khác biệt rõ rệt so với mô tả đã công bố trên website.",
-      "Nếu gặp một trong những trường hợp trên, bạn vui lòng liên hệ Soil Sách trong vòng **03 ngày kể từ ngày nhận hàng** [TBD: xác nhận thời hạn], cung cấp mã đơn hàng cùng hình ảnh hoặc video thể hiện tình trạng sản phẩm để chúng mình có cơ sở kiểm tra và hỗ trợ.",
+      "Nếu gặp một trong những trường hợp trên, bạn vui lòng liên hệ Soil Sách trong vòng **03 ngày kể từ ngày nhận hàng**, cung cấp mã đơn hàng cùng hình ảnh hoặc video thể hiện tình trạng sản phẩm để chúng mình có cơ sở kiểm tra và hỗ trợ.",
       "Do đặc thù là sách đã qua sử dụng, Soil Sách chưa áp dụng đổi trả đối với trường hợp người mua thay đổi ý định, không còn nhu cầu hoặc không hài lòng với những dấu vết sử dụng đã được mô tả và thể hiện rõ trong thông tin sản phẩm trước khi đặt hàng.",
-      "Sau khi xác nhận yêu cầu đổi trả hợp lệ, Soil Sách sẽ trao đổi với bạn về phương án đổi sản phẩm hoặc hoàn tiền phù hợp. Đối với trường hợp hoàn tiền, khoản tiền được hoàn sẽ tương ứng với giá trị sản phẩm đủ điều kiện đổi trả và được xử lý trong vòng **05–07 ngày làm việc** [TBD: xác nhận thời hạn hoàn tiền] kể từ khi hai bên xác nhận phương án hoàn tiền. Phí vận chuyển phát sinh do giao sai sản phẩm hoặc lỗi từ phía Soil Sách sẽ do Soil Sách chịu trách nhiệm."
+      "Sau khi xác nhận yêu cầu đổi trả hợp lệ, Soil Sách sẽ trao đổi với bạn về phương án đổi sản phẩm hoặc hoàn tiền phù hợp. Đối với trường hợp hoàn tiền, khoản tiền được hoàn sẽ tương ứng với giá trị sản phẩm đủ điều kiện đổi trả và được xử lý trong vòng **05–07 ngày làm việc** kể từ khi hai bên xác nhận phương án hoàn tiền. Phí vận chuyển phát sinh do giao sai sản phẩm hoặc lỗi từ phía Soil Sách sẽ do Soil Sách chịu trách nhiệm."
     ]
   },
   {
@@ -72,7 +72,7 @@ export const TERMS_SECTIONS = [
     "paragraphs": [
       "Điểm Xanh là chương trình tích lũy điểm thưởng của Soil Sách, được xây dựng nhằm khuyến khích người dùng chia sẻ trải nghiệm và góp phần kéo dài vòng đời của những cuốn sách. Bạn có thể tích lũy điểm thông qua các hoạt động hợp lệ như viết đánh giá sách được duyệt (có thêm điểm nếu kèm ảnh thật của cuốn sách) hoặc hoàn tất giao dịch bán sách cho Soil Sách theo chương trình thu mua. Điểm Xanh chỉ dùng được khi bạn đã đăng nhập.",
       "Theo quy đổi của Soil Sách, **01 Điểm Xanh tương đương 1.000đ**. Điểm có thể được sử dụng để giảm giá trị sách trong đơn hàng tiếp theo. Mỗi đơn hàng được sử dụng tối đa số điểm tương đương **20% giá trị tiền sách trước phí vận chuyển**. Điểm Xanh không được quy đổi thành tiền mặt hoặc chuyển nhượng cho tài khoản khác.",
-      "Để đảm bảo quyền lợi cho người dùng, Điểm Xanh có thời hạn sử dụng **12 tháng kể từ ngày được cộng vào tài khoản** [TBD: xác nhận thời hạn]. Điểm chỉ được ghi nhận sau khi hoạt động tương ứng được hệ thống xác nhận, chẳng hạn sau khi đánh giá được quản trị viên duyệt hoặc giao dịch thu mua sách hoàn tất.",
+      "Để đảm bảo quyền lợi cho người dùng, Điểm Xanh có thời hạn sử dụng **12 tháng kể từ ngày được cộng vào tài khoản**. Điểm chỉ được ghi nhận sau khi hoạt động tương ứng được hệ thống xác nhận, chẳng hạn sau khi đánh giá được quản trị viên duyệt hoặc giao dịch thu mua sách hoàn tất.",
       "Trong trường hợp đơn hàng bị hủy hoặc giao dịch không hoàn tất, số điểm đã sử dụng sẽ được hoàn lại vào tài khoản nếu giao dịch đáp ứng điều kiện hoàn điểm. Soil Sách có quyền điều chỉnh hoặc thu hồi điểm được cộng do lỗi hệ thống, gian lận hoặc hành vi lợi dụng chương trình trái với quy định."
     ]
   },

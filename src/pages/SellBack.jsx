@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { DemoTag, Icon, RichText, Value } from '../components/ui.jsx';
+import { Link, useNavigate } from 'react-router-dom';
+import { DemoTag, Icon, RichText } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
@@ -29,9 +29,9 @@ const STEPS = [
 ];
 
 const FAQ = [
-  ['Soil Sách trả giá dựa trên gì?', 'Thể loại, tác giả, tên sách, tình trạng thực tế và nhu cầu hiện tại. Không có bảng giá cố định. [TBD: xác nhận nội dung]'],
+  ['Soil Sách trả giá dựa trên gì?', 'Tại Soil Sách, chúng mình có bảng giá cố định riêng dựa trên các tiêu chí như ngoại hình, kết cấu, ruột sách, cách bảo quản, phụ kiện đi kèm, độ hiếm, phiên bản sách, nhu cầu thị trường cũng như giá trị của từng quyển sách.'],
   ['Tôi có thể từ chối đề xuất không?', 'Có. Từ chối không mất điểm và không mất phí.'],
-  ['Sách không được nhận thì sao?', 'Soil Sách thông báo lý do và cách xử lý tiếp theo. [TBD: xác nhận có trả lại sách không và ai chịu phí]'],
+  ['Sách không được nhận thì sao?', 'Soil Sách thông báo lý do; nếu sách không đạt tiêu chuẩn, Soil Sách sẽ tự tiêu hủy.'],
   ['Điểm Xanh nhận được khi nào?', 'Khi trạng thái Hoàn tất. Điểm có hạn 12 tháng theo Điều khoản mục 8.'],
   ['Có đổi sách lấy sách không?', 'Có thể đổi bằng điểm Xanh để mua sách trong shop. Không đổi lấy tiền mặt (theo Điều khoản mục 8).'],
 ];
@@ -68,6 +68,7 @@ function validate(f) {
 }
 
 function SellForm() {
+  const navigate = useNavigate();
   const { user, demoToolsEnabled, requireLogin } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -180,7 +181,7 @@ function SellForm() {
       <div className="panel success-panel" role="status">
         <span className="success-head__icon"><Icon name="check" /></span>
         <p style={{ fontSize: '1.05rem' }}>
-          Đã gửi yêu cầu bán lại sách. Soil Sách sẽ báo giá trong <Value v="[TBD: số ngày]" /> ngày làm việc. Bạn theo dõi tại Tài khoản → Bán lại sách.
+          Đã gửi yêu cầu bán lại sách. Soil Sách sẽ báo giá trong 1–2 ngày làm việc. Bạn theo dõi tại Tài khoản → Bán lại sách.
         </p>
         <div className="cta-row" style={{ justifyContent: 'center', marginBottom: 0 }}>
           <Link to="/tai-khoan/ban-lai-sach" className="btn btn--primary">Xem yêu cầu của tôi</Link>
@@ -315,10 +316,23 @@ function SellForm() {
         <h3>Hình thức giao sách</h3>
         <div style={{ display: 'grid', gap: 10 }}>
           {DELIVERY_METHODS.map((d) => (
-            <label key={d.value} className={`option${form.delivery === d.value ? ' option--selected' : ''}`} style={d.disabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
+            <label key={d.value} className={`option${form.delivery === d.value ? ' option--selected' : ''}`}>
               <span style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <input type="radio" name="sb-delivery" disabled={d.disabled} checked={form.delivery === d.value} onChange={() => set('delivery', d.value)} style={{ marginTop: 3 }} />
-                <span>{d.label} {d.tbd && <span className="tbd">{d.tbd}</span>}{d.note && <><br /><span className="small muted">{d.note}</span></>}</span>
+                <input
+                  type="radio"
+                  name="sb-delivery"
+                  checked={form.delivery === d.value}
+                  onChange={() => {
+                    if (d.value === 'pickup') {
+                      if (user) saveDraft(user.id, form);
+                      navigate('/lien-he');
+                      return;
+                    }
+                    set('delivery', d.value);
+                  }}
+                  style={{ marginTop: 3 }}
+                />
+                <span>{d.label}{d.note && <><br /><span className="small muted">{d.note}</span></>}</span>
               </span>
             </label>
           ))}
@@ -327,11 +341,9 @@ function SellForm() {
       </section>
 
       <div className="panel points-estimate">
-        <strong>Điểm Xanh ước tính</strong>
+        <strong>Điểm Xanh</strong>
         <p className="small muted" style={{ margin: '4px 0 0' }}>
-          {form.condition
-            ? <>Ước tính: <span className="tbd">[TBD: quy tắc tính điểm]</span>. Điểm chính thức do Soil Sách xác nhận.</>
-            : 'Điểm ước tính sẽ hiện sau khi bạn nhập tình trạng. Điểm chính thức do Soil Sách xác nhận.'}
+          Điểm chính thức do Soil Sách xác nhận sau khi xem xét.
           <Link to="/dieu-khoan#diem-xanh" style={{ marginLeft: 8 }}>Tìm hiểu về Điểm Xanh →</Link>
         </p>
       </div>

@@ -1,7 +1,7 @@
 // Hằng số thuần dùng chung cho cả Frontend (src/) và Cloudflare Worker (worker/).
 
-// Phí ship đồng giá. [TBD: chốt phí ship chính thức] – đổi ở đây là đổi cả site.
-export const SHIPPING_FEE = 25000;
+// Phí ship đồng giá toàn quốc – đổi ở đây là đổi cả site.
+export const SHIPPING_FEE = 20000;
 
 // Số ngày một cuốn còn mang nhãn "Mới lên kệ".
 export const NEW_ARRIVAL_DAYS = 14;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookImage, ConditionBadge, DemoTag, Icon } from '../components/ui.jsx';
+import { BookImage, ConditionBadge, Icon } from '../components/ui.jsx';
 import { formatMoney } from '../lib/format.js';
 import { fetchOrder, orderStatusLabel, paymentLabel } from '../lib/orders.js';
 import { Progress } from './Checkout.jsx';
@@ -74,7 +74,6 @@ export default function OrderSuccess() {
         <h1>Đặt hàng thành công!</h1>
         <p>Cảm ơn bạn đã chọn Soil Sách. Những cuốn sách bạn yêu thích đang chuẩn bị cho hành trình đến với bạn.</p>
         <p className="small muted">Thông tin đơn hàng đã được ghi nhận.</p>
-        {r.email && <p className="small muted">Đã gửi xác nhận đơn tới {r.email}. <DemoTag /></p>}
       </div>
 
       <div className="code-box">

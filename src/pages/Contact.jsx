@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { DemoTag, Icon, Value } from '../components/ui.jsx';
+import { Icon } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { isValidPhone } from '../../shared/rules.js';
@@ -131,7 +131,7 @@ export default function Contact() {
         <article className="panel contact-card">
           <div className="contact-card__icon"><ChannelIcon name="phone" /></div>
           <h2>Hotline và Zalo</h2>
-          <p className="small"><a href="tel:0900000000">0900 000 000</a> · <Value v="[TBD: khung giờ hỗ trợ]" /></p>
+          <p className="small"><a href="tel:0900000000">0900 000 000</a> · 08:30 – 21:00 hằng ngày</p>
           <a href="tel:0900000000" className="btn btn--small contact-call">
             Gọi
           </a>
@@ -162,8 +162,8 @@ export default function Contact() {
         <article className="panel contact-card">
           <div className="contact-card__icon"><ChannelIcon name="pin" /></div>
           <h2>Điểm nhận sách</h2>
-          <p className="small"><Value v="[TBD: địa chỉ điểm hẹn]" /></p>
-          <span className="small muted">Chỉ hiện địa chỉ cụ thể khi đã có điểm</span>
+          <p className="small">Số 15 Đường D5, Phường Thạnh Mỹ Tây, TP. Hồ Chí Minh</p>
+          <span className="small muted">Nhận sách trực tiếp từ 08:30 – 21:00 hằng ngày.</span>
         </article>
       </section>
 
@@ -174,7 +174,7 @@ export default function Contact() {
             <div className="success-panel" role="status" style={{ padding: '16px 0' }}>
               <span className="success-head__icon"><Icon name="check" /></span>
               <p style={{ fontSize: '1.05rem', marginBottom: 8 }}>
-                {sent.message} {sent.demo && <DemoTag />}
+                {sent.message}
               </p>
               {sent.id && <p className="small muted">Mã ghi nhận: <strong>{sent.id}</strong></p>}
               <button type="button" className="btn btn--small" onClick={() => setSent(null)}>
@@ -250,14 +250,19 @@ export default function Contact() {
         <aside className="contact-side">
           <div className="panel map-box" style={{ margin: 0 }}>
             <h2>Bản đồ</h2>
-            <div className="map-placeholder" role="img" aria-label="Bản đồ địa điểm Soil Sách (placeholder)">
+            <div className="map-placeholder" role="img" aria-label="Bản đồ địa điểm Soil Sách">
               <ChannelIcon name="pin" />
               <span>Bản đồ điểm nhận sách</span>
-              <span className="small"><Value v="[TBD: địa chỉ]" /></span>
+              <span className="small">Số 15 Đường D5, Phường Thạnh Mỹ Tây, TP. Hồ Chí Minh</span>
             </div>
-            <button type="button" className="btn btn--small" disabled title="Chưa có địa chỉ chính thức">
+            <a
+              className="btn btn--small"
+              href="https://www.google.com/maps/search/?api=1&query=S%E1%BB%91+15+%C4%90%C6%B0%E1%BB%9Dng+D5%2C+Ph%C6%B0%E1%BB%9Dng+Th%E1%BA%A1nh+M%E1%BB%B9+T%C3%A2y%2C+TP.+H%E1%BB%93+Ch%C3%AD+Minh"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Chỉ đường
-            </button>
+            </a>
           </div>
 
           <div className="panel" style={{ margin: 0 }}>

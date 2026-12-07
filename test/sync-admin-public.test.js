@@ -104,8 +104,8 @@ test('POST /api/contact kiểm 1 ô Email/SĐT, message >= 20, topic và sinh m�
   assert.equal(okEmail.status, 201);
   const body1 = await okEmail.json();
   assert.equal(body1.id, 'LH-0001');
-  assert.equal(body1.demo, true);
-  assert.equal(body1.message, 'Demo: Soil Sách đã ghi nhận yêu cầu của bạn.');
+  assert.equal(body1.demo, undefined);
+  assert.equal(body1.message, 'Soil Sách đã ghi nhận yêu cầu của bạn.');
 
   // Thành viên gửi SĐT + chủ đề Đơn hàng + orderCode -> 201 LH-0002
   const okPhone = await app.request('/api/contact', {

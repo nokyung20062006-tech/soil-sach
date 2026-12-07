@@ -94,8 +94,7 @@ function Header() {
     <header className="header">
       <div className="container header__inner">
         <Link to="/" className="logo" aria-label="Soil Sách – Trang chủ">
-          <img src="/logo-mark.png" alt="" />
-          <span>Soil Sách</span>
+          <img src="/logo-new.jpg" alt="Soil Sách" />
         </Link>
         <nav className={`nav${menuOpen ? ' open' : ''}`} aria-label="Menu chính">
           <NavLink to="/" end>Trang chủ</NavLink>

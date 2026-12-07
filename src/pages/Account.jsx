@@ -11,7 +11,7 @@ import { formatDate, formatMoney } from '../lib/format.js';
 import { fetchMyOrders, isValidPhone, orderStatusLabel } from '../lib/orders.js';
 import { usePollSync } from '../lib/sync.js';
 import { BuybackRequests } from './SellBack.jsx';
-import { HiddenNotice, PostComposer, TypeTag } from '../components/Community.jsx';
+import { HiddenNotice, PostComposer, PostStatusBadge, TypeTag } from '../components/Community.jsx';
 import { deletePost, postsByAuthor, refreshCommunity, useCommunity } from '../lib/community.js';
 
 // Tài khoản – docs/page-specs.md mục 4.4–4.7.
@@ -457,6 +457,7 @@ function MyPosts() {
   useEffect(() => {
     refreshCommunity();
   }, [user.id]);
+  usePollSync(['community'], refreshCommunity);
 
   const mine = postsByAuthor(posts, user.id);
   return (
@@ -476,7 +477,9 @@ function MyPosts() {
           {mine.map((p) => (
             <li key={p.id} className="panel">
               <div className="my-posts__meta small muted">
-                <TypeTag type={p.type} /> Đăng ngày {formatDate(p.createdAt)} · {p.likesCount ?? 0} lượt thích · {p.commentsCount ?? 0} bình luận
+                <TypeTag type={p.type} />
+                <PostStatusBadge status={p.status} />
+                Đăng ngày {formatDate(p.createdAt)} · {p.likesCount ?? 0} lượt thích · {p.commentsCount ?? 0} bình luận
               </div>
               <HiddenNotice status={p.status} />
               <Link to={`/cong-dong/${p.id}`} className="post__link">
@@ -491,7 +494,7 @@ function MyPosts() {
           ))}
         </ul>
       )}
-      {editing && <PostComposer post={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setErrMsg(''); setMsg('Đã lưu thay đổi.'); }} />}
+      {editing && <PostComposer post={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setErrMsg(''); setMsg('Đã lưu thay đổi. Bài viết đang chờ Soil Sách duyệt lại.'); }} />}
       {removing && (
         <ConfirmDialog
           title="Xóa bài đăng?" message="Bài đăng và toàn bộ bình luận sẽ bị xóa, không khôi phục được."

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { TypeTag, isMediaImage } from '../components/Community.jsx';
+import { PostStatusBadge, TypeTag, isMediaImage } from '../components/Community.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { refreshBooks } from '../lib/books.js';
@@ -27,7 +27,7 @@ const FILTERS = {
   'don-hang': [['', 'Tất cả'], ...ORDER_STATUS_OPTIONS.map(([v, label]) => [String(v), label])],
   'thu-mua': [['', 'Tất cả'], ...Object.values(BUYBACK_STATUS).map((s) => [s, s])],
   'danh-gia': [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối']],
-  'cong-dong': [['', 'Tất cả'], ['published', 'Đang hiện'], ['hidden', 'Đã ẩn']],
+  'cong-dong': [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['published', 'Đang hiện'], ['hidden', 'Đã ẩn']],
   'lien-he': [['', 'Tất cả'], ['new', 'Mới'], ['resolved', 'Đã xử lý']],
 };
 
@@ -425,17 +425,16 @@ function CommunityTab({ items, busyKey, onUpdated, setError }) {
     <div className="admin-list">
       {items.map((p) => {
         const busy = busyKey === `post:${p.id}`;
-        const body = p.body || '';
-        const excerpt = body.length > 220 ? `${body.slice(0, 220).trimEnd()}…` : body;
         return (
           <article key={p.id} className="panel admin-row">
             <div className="admin-row__head">
               <div className="admin-badges">
                 <TypeTag type={p.type} />
+                <PostStatusBadge status={p.status} showPublished />
                 {p.pinned && <span className="badge badge--new">Đã ghim</span>}
-                {p.status === 'hidden' && <span className="badge badge--sold">Đã ẩn</span>}
+                {p.author?.isOfficial && <span className="role-tag role-tag--official">Soil Sách</span>}
                 <span className="small muted">
-                  {p.author?.displayName} {p.author?.username ? `(@${p.author.username})` : ''} · {formatDate(p.createdAt, true)}
+                  {p.author?.displayName} {p.author?.username ? `(@${p.author.username})` : ''} · {formatDate(p.createdAt, true)}{p.updatedAt ? ' · đã sửa' : ''}
                 </span>
               </div>
               <Link className="small" to={`/cong-dong/${p.id}`}>Xem bài</Link>
@@ -443,26 +442,44 @@ function CommunityTab({ items, busyKey, onUpdated, setError }) {
 
             <div className="admin-row__body small">
               {p.title && <p style={{ margin: '0 0 4px' }}><strong>{p.title}</strong></p>}
-              <p style={{ margin: 0 }}>{excerpt}</p>
+              <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{p.body || ''}</p>
+              <MediaThumbs items={p.images} prefix="Ảnh bài viết" />
+              {(p.book || p.bookSku) && (
+                <p style={{ margin: '6px 0 0' }}>
+                  Sách gắn kèm: <Link to={`/book/${p.book?.slug || p.bookSku}`}>{p.book?.title || p.bookSku}</Link>
+                </p>
+              )}
+              {p.tags?.length > 0 && (
+                <p className="muted" style={{ margin: '4px 0 0' }}>{p.tags.join(' ')}</p>
+              )}
             </div>
 
             <div className="admin-actions">
-              <button
-                type="button"
-                className="btn btn--primary btn--small"
-                disabled={busy}
-                onClick={() => moderate(p, { status: p.status === 'hidden' ? 'published' : 'hidden' })}
-              >
-                {p.status === 'hidden' ? 'Hiện bài' : 'Ẩn bài'}
-              </button>
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={busy}
-                onClick={() => moderate(p, { pinned: !p.pinned })}
-              >
-                {p.pinned ? 'Bỏ ghim' : 'Ghim'}
-              </button>
+              {p.status === 'pending' && (
+                <>
+                  <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => moderate(p, { status: 'published' })}>
+                    Duyệt đăng
+                  </button>
+                  <button type="button" className="btn btn--small" disabled={busy} onClick={() => moderate(p, { status: 'hidden' })}>
+                    Từ chối / Ẩn
+                  </button>
+                </>
+              )}
+              {p.status === 'published' && (
+                <>
+                  <button type="button" className="btn btn--small" disabled={busy} onClick={() => moderate(p, { pinned: !p.pinned })}>
+                    {p.pinned ? 'Bỏ ghim' : 'Ghim'}
+                  </button>
+                  <button type="button" className="btn btn--small" disabled={busy} onClick={() => moderate(p, { status: 'hidden', pinned: false })}>
+                    Ẩn bài
+                  </button>
+                </>
+              )}
+              {p.status === 'hidden' && (
+                <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => moderate(p, { status: 'published' })}>
+                  Duyệt đăng
+                </button>
+              )}
             </div>
           </article>
         );

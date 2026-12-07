@@ -55,12 +55,28 @@ export async function copyPostLink(id, notify) {
 }
 
 export function HiddenNotice({ status }) {
-  if (status !== 'hidden') return null;
-  return (
-    <p className="alert small" role="status" style={{ margin: 0 }}>
-      Bài này đã được Soil Sách ẩn vì không phù hợp với quy định cộng đồng.
-    </p>
-  );
+  if (status === 'pending') {
+    return (
+      <p className="alert alert--info small" role="status" style={{ margin: 0 }}>
+        Bài đăng đang chờ Soil Sách duyệt. Chỉ bạn mới nhìn thấy bài này cho đến khi được duyệt.
+      </p>
+    );
+  }
+  if (status === 'hidden') {
+    return (
+      <p className="alert small" role="status" style={{ margin: 0 }}>
+        Bài này đã được Soil Sách ẩn vì không phù hợp với quy định cộng đồng.
+      </p>
+    );
+  }
+  return null;
+}
+
+export function PostStatusBadge({ status, showPublished = false }) {
+  if (status === 'pending') return <span className="status-pill">Chờ duyệt</span>;
+  if (status === 'hidden') return <span className="badge badge--sold">Đã ẩn</span>;
+  if (showPublished && status === 'published') return <span className="badge badge--new">Đang hiện</span>;
+  return null;
 }
 
 function MemberLink({ member, children }) {
@@ -148,6 +164,7 @@ export function HashTags({ tags = [], onTag }) {
 export function PostActions({ post, onComment, notify }) {
   const { user, requireLogin } = useAuth();
   const liked = Boolean(user && post.likedByMe);
+  const locked = post.status !== 'published';
   const like = () =>
     requireLogin(async () => {
       try {
@@ -159,13 +176,15 @@ export function PostActions({ post, onComment, notify }) {
   return (
     <div className="post__actions">
       <span className="small muted">{post.likesCount ?? 0} lượt thích · {post.commentsCount ?? 0} bình luận</span>
-      <div className="post__buttons">
-        <button type="button" className={`act-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={like}>
-          {liked ? '♥' : '♡'} Thích
-        </button>
-        <button type="button" className="act-btn" onClick={onComment}><Icon name="chat" /> Bình luận</button>
-        <button type="button" className="act-btn" onClick={() => copyPostLink(post.id, notify)}>Chia sẻ liên kết</button>
-      </div>
+      {!locked && (
+        <div className="post__buttons">
+          <button type="button" className={`act-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={like}>
+            {liked ? '♥' : '♡'} Thích
+          </button>
+          <button type="button" className="act-btn" onClick={onComment}><Icon name="chat" /> Bình luận</button>
+          <button type="button" className="act-btn" onClick={() => copyPostLink(post.id, notify)}>Chia sẻ liên kết</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -180,7 +199,10 @@ export function PostCard({ post, notify, compact = false, onTag }) {
       {post.pinned && !compact && <p className="post__pin small">Bài ghim</p>}
       <PostAuthor post={post} />
       {!compact && <HiddenNotice status={post.status} />}
-      <TypeTag type={post.type} />
+      <div className="post__byline">
+        <TypeTag type={post.type} />
+        <PostStatusBadge status={post.status} />
+      </div>
       <Link to={to} className="post__link">
         {showsTitleInFeed(post.type) && post.title && <h3 className="post__title">{post.title}</h3>}
         <p className="post__body post__body--clamp">{post.body}</p>
@@ -211,7 +233,7 @@ function CommentText({ text }) {
   );
 }
 
-function CommentItem({ c, post, onReply, notify }) {
+function CommentItem({ c, post, onReply, notify, locked = false }) {
   const { user, requireLogin } = useAuth();
   const author = resolveAuthor(c.author, c.userId, user);
   const official = Boolean(author.isOfficial || author.id === OFFICIAL_ID);
@@ -242,10 +264,14 @@ function CommentItem({ c, post, onReply, notify }) {
         </div>
         <div className="comment__meta small">
           <time dateTime={c.createdAt} title={formatDate(c.createdAt, true)} className="muted">{timeAgo(c.createdAt)}</time>
-          <button type="button" className={`link-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={onLike}>
-            {liked ? 'Đã thích' : 'Thích'}{likeCount ? ` (${likeCount})` : ''}
-          </button>
-          <button type="button" className="link-btn" onClick={() => onReply(c)}>Trả lời</button>
+          {!locked && (
+            <>
+              <button type="button" className={`link-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={onLike}>
+                {liked ? 'Đã thích' : 'Thích'}{likeCount ? ` (${likeCount})` : ''}
+              </button>
+              <button type="button" className="link-btn" onClick={() => onReply(c)}>Trả lời</button>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -319,6 +345,7 @@ function CommentBox({ post, replyTo, onCancelReply, onSent, autoFocus }) {
 export function CommentSection({ post, comments = [], notify }) {
   const [replyTo, setReplyTo] = useState(null);
   const [focusKey, setFocusKey] = useState(0);
+  const locked = post.status !== 'published';
   const list = [...comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const roots = list.filter((c) => !c.parentId);
   const reply = (c) => { setReplyTo(c); setFocusKey((k) => k + 1); };
@@ -328,22 +355,30 @@ export function CommentSection({ post, comments = [], notify }) {
       {roots.length === 0 && <p className="muted">Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ suy nghĩ.</p>}
       {roots.map((r) => (
         <div key={r.id} className="comment-thread">
-          <CommentItem c={r} post={post} onReply={reply} notify={notify} />
+          <CommentItem c={r} post={post} onReply={reply} notify={notify} locked={locked} />
           <div className="comment-replies">
             {list.filter((c) => c.parentId === r.id).map((c) => (
-              <CommentItem key={c.id} c={c} post={post} onReply={reply} notify={notify} />
+              <CommentItem key={c.id} c={c} post={post} onReply={reply} notify={notify} locked={locked} />
             ))}
           </div>
         </div>
       ))}
-      <CommentBox
-        key={focusKey}
-        post={post}
-        replyTo={replyTo}
-        autoFocus={focusKey > 0}
-        onCancelReply={() => setReplyTo(null)}
-        onSent={() => setReplyTo(null)}
-      />
+      {locked ? (
+        <p className="small muted" style={{ marginTop: 12 }}>
+          {post.status === 'pending'
+            ? 'Bài đăng đang chờ duyệt nên tạm khóa bình luận và lượt thích.'
+            : 'Bài đăng đã bị ẩn nên đã khóa bình luận và lượt thích.'}
+        </p>
+      ) : (
+        <CommentBox
+          key={focusKey}
+          post={post}
+          replyTo={replyTo}
+          autoFocus={focusKey > 0}
+          onCancelReply={() => setReplyTo(null)}
+          onSent={() => setReplyTo(null)}
+        />
+      )}
     </section>
   );
 }
@@ -557,6 +592,12 @@ export function PostComposer({ post = null, onClose, onSaved }) {
         </div>
 
         {errors.form && <p className="field__error" role="alert">{errors.form}</p>}
+
+        {post?.status === 'published' && (
+          <p className="small muted" style={{ margin: '8px 0 0' }}>
+            Lưu ý: Sau khi lưu chỉnh sửa, bài viết sẽ chuyển về trạng thái Chờ duyệt để kiểm duyệt lại.
+          </p>
+        )}
 
         <div className="dialog__actions">
           <button type="button" className="btn" onClick={onClose} disabled={saving}>Hủy</button>

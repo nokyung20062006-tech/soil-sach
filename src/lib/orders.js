@@ -53,7 +53,7 @@ export async function trackOrder(code, phone) {
 
 // ponytail: giữ shim cho nút Footer tới khi T08 nối /api/demo/reset.
 export function resetDemoData() {
-  ['cart', 'users', 'session', 'reviews', 'buyback', 'community', 'orders'].forEach((k) =>
+  ['cart', 'cart-selected', 'users', 'session', 'reviews', 'buyback', 'community', 'orders'].forEach((k) =>
     localStorage.removeItem(`soil-sach:${k}`)
   );
   Object.keys(localStorage)

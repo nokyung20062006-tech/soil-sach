@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookImage, ConditionBadge, Icon } from '../components/ui.jsx';
-import { refreshBooks } from '../lib/books.js';
+import { refreshBooks, useBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
+import { resolveCheckoutBooks } from '../lib/cartRules.js';
 import { SHIPPING_FEE } from '../lib/constants.js';
 import { formatMoney, formatPoints } from '../lib/format.js';
 import { PAYMENT_METHODS, createOrder, isValidPhone } from '../lib/orders.js';
@@ -84,7 +85,9 @@ function Field({ label, required, error, children, id }) {
 
 export default function Checkout() {
   const cart = useCart();
+  const books = useBooks();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [form, setForm] = useState(EMPTY);
   const [payment, setPayment] = useState('cod');
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
@@ -107,8 +110,13 @@ export default function Checkout() {
     setForm((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v || fill[k] || ''])));
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const items = cart.items;
-  const available = items.filter((b) => b.available);
+  const buyNowSku = (searchParams.get('sku') || '').trim();
+  const { mode, targetBook, items, available } = resolveCheckoutBooks({
+    books,
+    cartItems: cart.items,
+    selectedCartItems: cart.selectedItems,
+    buyNowSku,
+  });
   const subtotal = available.reduce((s, b) => s + b.price, 0);
   const balance = pointsBalance(user);
   const maxPoints = user ? maxPointsFor(user, subtotal) : 0;
@@ -116,13 +124,31 @@ export default function Checkout() {
   const total = subtotal + SHIPPING_FEE - pointsUsed * POINT_VALUE;
 
   if (!available.length) {
+    let emptyMsg = 'Giỏ hàng của bạn đang trống.';
+    let emptyTo = '/tat-ca-sach';
+    let emptyLabel = 'Khám phá sách';
+    if (mode === 'buy-now') {
+      if (targetBook && !targetBook.available) {
+        emptyMsg = 'Cuốn sách này vừa có người nhận mất rồi.';
+        emptyTo = `/book/${targetBook.slug}`;
+        emptyLabel = 'Quay lại trang sách';
+      } else {
+        emptyMsg = 'Không tìm thấy cuốn sách bạn chọn mua.';
+      }
+    } else if (items.length > 0 && cart.selectedCount === 0) {
+      emptyMsg = !cart.availableCount && cart.hasSold
+        ? 'Các cuốn bạn chọn đều đã có người nhận. Vui lòng quay lại giỏ hàng.'
+        : 'Bạn chưa chọn cuốn sách nào trong giỏ hàng để thanh toán.';
+      emptyTo = '/gio-hang';
+      emptyLabel = 'Quay lại giỏ hàng';
+    }
     return (
       <div className="container">
         <div className="empty">
           <div className="img-placeholder"><Icon name="cart" /></div>
           <h1>Thanh toán</h1>
-          <p className="muted">{items.length ? 'Các cuốn trong giỏ đều đã có người nhận. Vui lòng quay lại giỏ hàng.' : 'Giỏ hàng của bạn đang trống.'}</p>
-          <Link className="btn btn--primary" to={items.length ? '/gio-hang' : '/tat-ca-sach'}>{items.length ? 'Quay lại giỏ hàng' : 'Khám phá sách'}</Link>
+          <p className="muted">{emptyMsg}</p>
+          <Link className="btn btn--primary" to={emptyTo}>{emptyLabel}</Link>
         </div>
       </div>
     );
@@ -169,9 +195,9 @@ export default function Checkout() {
         pointsUsed,
         agreed,
       });
-      cart.clear();
-      await Promise.all([refreshBooks(), refresh()]);
+      cart.removeMany(available.map((b) => b.sku));
       navigate(`/dat-hang-thanh-cong?ma=${encodeURIComponent(order.code)}`, { replace: true });
+      Promise.all([refreshBooks(), refresh()]).catch(() => {});
     } catch (err) {
       if (err?.status === 409) refreshBooks();
       if (err?.fieldErrors) setErrors((cur) => ({ ...cur, ...err.fieldErrors }));
@@ -194,7 +220,14 @@ export default function Checkout() {
       <h1>Thanh toán</h1>
       <Progress current={payment && form.name && form.phone && form.address ? 2 : 1} />
 
-      {submitError && <div className="alert" role="alert">{submitError} <Link to="/gio-hang">Quay lại giỏ hàng</Link></div>}
+      {submitError && (
+        <div className="alert" role="alert">
+          {submitError}{' '}
+          <Link to={mode === 'buy-now' && targetBook ? `/book/${targetBook.slug}` : '/gio-hang'}>
+            {mode === 'buy-now' && targetBook ? 'Quay lại trang sách' : 'Quay lại giỏ hàng'}
+          </Link>
+        </div>
+      )}
 
       <form className="checkout" onSubmit={submit} noValidate>
         <div className="checkout__main">
@@ -339,7 +372,11 @@ export default function Checkout() {
           <button type="submit" className="btn btn--primary btn--block" style={{ marginTop: 12 }} disabled={submitting}>
             {submitting ? 'Đang đặt hàng...' : 'Đặt hàng'}
           </button>
-          <Link className="btn btn--block" to="/gio-hang" style={{ marginTop: 10 }}>Quay lại giỏ hàng</Link>
+          {mode === 'buy-now' && targetBook ? (
+            <Link className="btn btn--block" to={`/book/${targetBook.slug}`} style={{ marginTop: 10 }}>Quay lại trang sách</Link>
+          ) : (
+            <Link className="btn btn--block" to="/gio-hang" style={{ marginTop: 10 }}>Quay lại giỏ hàng</Link>
+          )}
         </aside>
       </form>
     </div>

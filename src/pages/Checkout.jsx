@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookImage, ConditionBadge, Icon, Value } from '../components/ui.jsx';
+import { BookImage, ConditionBadge, Icon } from '../components/ui.jsx';
 import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { SHIPPING_FEE } from '../lib/constants.js';
@@ -224,7 +224,7 @@ export default function Checkout() {
               <div>
                 <strong>Giao hàng tiêu chuẩn</strong>
                 <p className="small muted" style={{ margin: 0 }}>
-                  Sách được gửi đi trong <Value v="[TBD: xác nhận 1–2 ngày làm việc]" /> (thời gian giao thực tế tùy khu vực).
+                  Sách được gửi đi trong 1–2 ngày làm việc (thời gian giao thực tế tùy khu vực).
                 </p>
               </div>
               <strong>{formatMoney(SHIPPING_FEE)}</strong>

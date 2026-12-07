@@ -193,8 +193,8 @@ export default function BookDetail() {
       <section className="pdp__section">
         <h2>Chính sách</h2>
         <div className="info-grid info-grid--3">
-          <div className="info-box"><h3>Đổi trả</h3><p className="small muted" style={{ margin: 0 }}>Đổi trả trong <span className="tbd">[TBD: xác nhận 3 ngày]</span> nếu sách khác mô tả.</p></div>
-          <div className="info-box"><h3>Vận chuyển</h3><p className="small muted" style={{ margin: 0 }}>Đóng gói chống ẩm, gửi trong <span className="tbd">[TBD: xác nhận 1–2 ngày làm việc]</span>, phí đồng giá {formatMoney(SHIPPING_FEE)}.</p></div>
+          <div className="info-box"><h3>Đổi trả</h3><p className="small muted" style={{ margin: 0 }}>Đổi trả trong 3 ngày nếu sách khác mô tả.</p></div>
+          <div className="info-box"><h3>Vận chuyển</h3><p className="small muted" style={{ margin: 0 }}>Đóng gói chống ẩm, gửi trong 1–2 ngày làm việc, phí đồng giá {formatMoney(SHIPPING_FEE)}.</p></div>
           <div className="info-box"><h3>Cam kết mô tả</h3><p className="small muted" style={{ margin: 0 }}>Tình trạng ghi rõ từng lỗi.</p></div>
         </div>
       </section>

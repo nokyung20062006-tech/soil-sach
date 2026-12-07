@@ -4,7 +4,7 @@ import { api } from './api.js';
 
 export { POINTS_MAX_RATIO, POINT_VALUE };
 
-const POINT_LIFETIME_MONTHS = 12; // [TBD: xác nhận thời hạn]
+const POINT_LIFETIME_MONTHS = 12; // Điểm Xanh có hạn 12 tháng
 
 const addMonths = (iso, m) => {
   const d = new Date(iso);

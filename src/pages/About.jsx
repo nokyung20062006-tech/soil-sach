@@ -55,7 +55,6 @@ export default function About() {
           <p style={{ fontFamily: 'var(--font-heading)', fontSize: '1.4rem', color: 'var(--olive-text)', margin: '0 0 16px' }}>Sách cũ, chuyện mới.</p>
           <p>Mỗi cuốn sách cũ đều có một hành trình phía sau và còn nhiều câu chuyện đang chờ được viết tiếp. Hãy cùng Soil Sách tìm cho sách một người đọc mới nhé.</p>
         </div>
-        <span className="hero__label">Ảnh sẽ cập nhật</span>
       </section>
 
       {/* B. Ý nghĩa tên gọi */}

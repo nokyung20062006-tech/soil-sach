@@ -43,14 +43,18 @@ export default function Home() {
   }, []);
   return (
     <>
-      {/* 1. Banner chính – nền placeholder Soft Sand, phủ Paper Cream */}
+      {/* 1. Banner chính */}
       <section className="hero">
-        <div className="container hero__inner">
-          <h1>Mỗi cuốn sách, một hành trình tiếp theo.</h1>
-          <p>Sách cũ được tuyển chọn, chụp ảnh thật và mô tả rõ tình trạng.</p>
-          <Link to="/tat-ca-sach" className="btn btn--primary">Khám phá sách</Link>
+        <div className="container hero__inner hero__inner--split">
+          <div className="hero__copy">
+            <h1>Mỗi cuốn sách, một hành trình tiếp theo.</h1>
+            <p>Sách cũ được tuyển chọn, chụp ảnh thật và mô tả rõ tình trạng.</p>
+            <Link to="/tat-ca-sach" className="btn btn--primary">Khám phá sách</Link>
+          </div>
+          <div className="hero__media">
+            <img src="/home-page.jpg" alt="Kệ sách cũ và không gian xanh tại Soil Sách" width={518} height={360} />
+          </div>
         </div>
-        <span className="hero__label">Ảnh sẽ cập nhật</span>
       </section>
 
       {/* 1A. Bạn có biết? */}

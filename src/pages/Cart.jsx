@@ -4,7 +4,7 @@ import { BookImage, ConditionBadge, ConfirmDialog, Icon, SoldBadge } from '../co
 import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { pointsBalance, useAuth } from '../lib/auth.jsx';
-import { formatMoney } from '../lib/format.js';
+import { formatMoney, formatPoints } from '../lib/format.js';
 
 // Giỏ hàng – docs/pa.md mục 1.
 export default function Cart() {
@@ -70,7 +70,7 @@ export default function Cart() {
             <div className="total"><dt>Tổng tiền hàng</dt><dd>{formatMoney(subtotal)}</dd></div>
           </dl>
           {user ? (
-            <p className="small muted">Bạn đang có <strong className="ok-text">{pointsBalance(user)} Điểm Xanh</strong>, dùng được ở bước Thanh toán.</p>
+            <p className="small muted">Bạn đang có <strong className="ok-text">{formatPoints(pointsBalance(user))} Điểm Xanh</strong>, dùng được ở bước Thanh toán.</p>
           ) : (
             <p className="small muted"><button className="link-btn" onClick={() => requireLogin()}>Đăng nhập để dùng Điểm Xanh</button></p>
           )}

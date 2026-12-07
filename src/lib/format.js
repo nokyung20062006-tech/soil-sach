@@ -1,7 +1,9 @@
 export {
+  calcContentPoints,
   discountPercent,
   formatDate,
   formatMoney,
+  formatPoints,
   isNewArrival,
   isTbd,
   normalize,

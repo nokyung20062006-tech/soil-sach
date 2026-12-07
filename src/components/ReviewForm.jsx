@@ -1,6 +1,13 @@
 import { useState } from 'react';
-import { LIMITS } from '../../shared/constants.js';
+import {
+  LIMITS,
+  POINTS_HELPFUL_VOTE,
+  POINTS_LONG_CONTENT,
+  POINTS_WITH_IMAGE,
+  REVIEW_LONG_CHARS,
+} from '../../shared/constants.js';
 import { api } from '../lib/api.js';
+import { calcContentPoints } from '../lib/format.js';
 
 const MAX_REVIEW_IMAGES = 3;
 const MAX_IMAGE_BYTES = LIMITS.imageMB * 1024 * 1024;
@@ -84,7 +91,9 @@ export default function ReviewForm({ book, onDone, onCancel }) {
       {errors.stars && <p className="field__error" role="alert">{errors.stars}</p>}
       <p className="small muted">Hãy chia sẻ về nội dung sách và cảm nhận khi đọc. Tình trạng từng cuốn đã có phần mô tả riêng.</p>
       <textarea className="input" rows={4} maxLength={LIMITS.bodyMax} value={text} onChange={(e) => { setText(e.target.value); setErrors({ ...errors, text: undefined, form: undefined }); }} aria-label="Nội dung đánh giá" aria-invalid={Boolean(errors.text)} />
-      <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{text.trim().length} ký tự (tối thiểu {LIMITS.bodyMin})</p>
+      <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>
+        {text.trim().length}/{LIMITS.bodyMax.toLocaleString('vi-VN')} ký tự (tối thiểu {LIMITS.bodyMin} · trên {REVIEW_LONG_CHARS} ký tự được +{POINTS_LONG_CONTENT} Điểm Xanh)
+      </p>
       {errors.text && <p className="field__error" role="alert">{errors.text}</p>}
 
       <div style={{ marginTop: 12 }}>
@@ -99,7 +108,12 @@ export default function ReviewForm({ book, onDone, onCancel }) {
             onChange={(e) => { addImages(e.target.files); e.target.value = ''; }}
           />
         </label>
-        <span className="small muted" style={{ marginLeft: 10 }}>Tối đa 3 ảnh · JPG/PNG/WebP ≤ {LIMITS.imageMB}MB (+3 Điểm Xanh khi có ảnh).</span>
+        <span className="small muted" style={{ marginLeft: 10 }}>
+          Tối đa 3 ảnh · JPG/PNG/WebP ≤ {LIMITS.imageMB}MB (+{POINTS_WITH_IMAGE} Điểm Xanh khi có ảnh thật).
+        </span>
+        <p className="small muted" style={{ margin: '6px 0 0' }}>
+          Dự kiến nhận sau khi duyệt: <strong>{calcContentPoints(text, images)} Điểm Xanh</strong> (tối đa {POINTS_LONG_CONTENT + POINTS_WITH_IMAGE} điểm; nhận thêm +{POINTS_HELPFUL_VOTE} điểm cho mỗi lượt Hữu ích).
+        </p>
         {images.length > 0 && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
             {images.map((src, i) => (

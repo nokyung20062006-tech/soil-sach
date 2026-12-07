@@ -12,7 +12,7 @@ const TOPICS = ['Đơn hàng', 'Bán lại sách', 'Đánh giá', 'Góp ý khác
 const FAQ = [
   ['Bao lâu thì mình nhận được sách?', 'Sách được đóng gói cẩn thận và gửi đi theo quy định vận chuyển tại Điều khoản. Bạn có thể theo dõi tiến trình tại mục Theo dõi đơn hàng.'],
   ['Khi nào được đổi trả hoặc hoàn tiền?', 'Soil Sách hỗ trợ đổi trả nếu sách giao sai, thiếu, hư hỏng nặng khi vận chuyển hoặc khác rõ rệt so với mô tả trên trang chi tiết.'],
-  ['Điểm Xanh dùng như thế nào?', '01 Điểm Xanh tương đương 1.000đ, dùng tối đa 20% giá trị tiền sách mỗi đơn khi bạn đã đăng nhập và không đổi thành tiền mặt.'],
+  ['Điểm Xanh dùng như thế nào?', '100 Điểm Xanh tương đương 1.000đ (1 điểm = 10đ), dùng tối đa 20% giá trị tiền sách mỗi đơn khi bạn đã đăng nhập và không đổi thành tiền mặt.'],
   ['Làm sao để bán lại sách cũ?', 'Bạn gửi thông tin và ảnh sách tại trang Bán lại sách cũ. Soil Sách sẽ xem xét, báo giá bằng Điểm Xanh và cập nhật từng bước trong Tài khoản.'],
 ];
 

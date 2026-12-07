@@ -8,12 +8,18 @@ import { getSecret } from '../worker/lib/session.js';
 
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
+const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 
 function openTestDb() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(initSql);
   db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
   return {
     raw: db,
     prepare(sql) {
@@ -153,7 +159,7 @@ test('GET /api/auth/me flags & POST /api/auth/demo gating', async () => {
   assert.equal(meAuthed.status, 200);
   const meData = await meAuthed.json();
   assert.equal(meData.user.id, 'demo-minhanh');
-  assert.equal(meData.user.pointsBalance, 30);
+  assert.equal(meData.user.pointsBalance, 3000);
   assert.equal(meData.user.points.length, 1);
   assert.deepEqual(meData.user.favorites, []);
   assert.equal('google_sub' in meData.user, false);

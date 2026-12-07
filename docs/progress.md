@@ -2,9 +2,9 @@
 
 - **Spec chuẩn:** [01-cloudflare-workers-architecture.md](specs/01-cloudflare-workers-architecture.md)
 - **Cập nhật lần cuối:** 07/12/2026
-- **Trạng thái hiện tại:** `T01`–`T13` đã merge vào `main` và deploy lên Cloudflare Workers.
+- **Trạng thái hiện tại:** `T01`–`T14` đã merge vào `main` và deploy lên Cloudflare Workers.
 
-## Bảng theo dõi Tickets (`T01`–`T13` — Vertical Slices)
+## Bảng theo dõi Tickets (`T01`–`T14` — Vertical Slices)
 
 | ID | Tiêu đề | Nhánh con | Phụ thuộc | Trạng thái | Cổng phát hành | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -21,6 +21,7 @@
 | [T11](tickets/T11.md) | Dữ liệu xuất bản & ảnh thật cho 15 sách (Feedback1) | `feat/t11-books-real-data` | `T04`, `T10` | `Đã merge main` | Audit: ĐẠT HẾT (40/40); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `public/books/`, `data/books.json`, `0004_books_real_data.sql`, `BookDetail.jsx`, `books-real-data.test.js` |
 | [T12](tickets/T12.md) | Sửa lỗi UI, nội dung & đồng bộ Feedback1 | `feat/t12-feedback1-ui-fixes` | `T11` | `Đã merge main` | Audit: ĐẠT HẾT (41/41); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | Vá `.filter-group`, `"Bạn có biết?"`, đổi chéo `Khá`/`Cũ`, Bán lại sách, Liên hệ/Footer/Điều khoản |
 | [T13](tickets/T13.md) | Kiểm duyệt bài đăng Cộng đồng | `feat/t13-community-moderation` | `T07`, `T10` | `Đã merge main` | Audit: ĐẠT HẾT (42/42); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | Luồng `pending` → `published` / `hidden` (backend, SPA, `/quan-tri?tab=cong-dong`, tests) |
+| [T14](tickets/T14.md) | Điểm Xanh v2 & Hữu ích | `feat/t14-diem-xanh-v2` | `T10`, `T13` | `Đã merge main` | Audit: ĐẠT HẾT (46/46); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `0005_diem_xanh_v2.sql` (`x100`, `review_helpful`), thưởng bài viết `+100`/`+50`, vote Hữu ích `+5`, Checkout slider, Admin/SPA/Docs |
 
 ## Thứ tự Cổng phát hành (theo `AGENTS.md`)
 

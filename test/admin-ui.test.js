@@ -8,14 +8,18 @@ import { signToken } from '../worker/lib/crypto.js';
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
 const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-t10-admin-ui-32-chars!';
 
-function openTestDb() {
+function openTestDb({ onBeforeBatch } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(initSql);
   db.exec(seedSql);
   db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
   return {
     raw: db,
     prepare(sql) {
@@ -44,6 +48,7 @@ function openTestDb() {
       return stmt;
     },
     async batch(stmts) {
+      if (onBeforeBatch) await onBeforeBatch(db);
       db.exec('BEGIN IMMEDIATE');
       try {
         const results = stmts.map((s) => s.runSync());
@@ -180,6 +185,7 @@ test('GET /api/admin/{orders,buybacks,reviews,community/posts} chặn 401/403 v�
   assert.equal(revAllJson.reviews[0].id, 'rev-old-pend');
   assert.equal(revAllJson.reviews[0].status, 'pending');
   assert.equal(revAllJson.reviews[0].verifiedBuyer, true);
+  assert.equal(revAllJson.reviews[0].helpfulCount, 0);
   assert.equal(revAllJson.reviews[0].bookSlug, 'kieu-hanh-va-dinh-kien');
   assert.equal(revAllJson.reviews[1].id, 'rev-new-appr');
 
@@ -193,6 +199,7 @@ test('GET /api/admin/{orders,buybacks,reviews,community/posts} chặn 401/403 v�
   const postAllJson = await postAll.json();
   assert.equal(postAllJson.posts[0].id, 'p-pending');
   assert.equal(postAllJson.posts[0].status, 'pending');
+  assert.equal(postAllJson.posts[0].pointsAwarded, 0);
   assert.ok(postAllJson.posts.some((p) => p.id === 'p-hidden' && p.status === 'hidden'));
   assert.ok(postAllJson.posts.some((p) => p.status === 'published'));
 
@@ -242,12 +249,13 @@ test('POST /api/admin/community/posts/:id/moderate duyệt pending giữ updated
   // Chặn 409 khi ghim bài đang pending
   assert.equal((await mod('p-pend-1', { pinned: true })).status, 409);
 
-  // Duyệt p-pend-1 -> published, updatedAt giữ null (không hiện "· đã sửa"), không cộng Điểm Xanh
+  // Duyệt p-pend-1 -> published, updatedAt giữ null (không hiện "· đã sửa"), bài ngắn <= 600 không ảnh -> 0 điểm
   const approveRes = await mod('p-pend-1', { status: 'published' });
   assert.equal(approveRes.status, 200);
   const approved = (await approveRes.json()).post;
   assert.equal(approved.status, 'published');
   assert.equal(approved.updatedAt, null);
+  assert.equal(approved.pointsAwarded, 0);
   assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, pointsBefore);
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE user_id = 'demo-minhanh'").get().n, txCountBefore);
 
@@ -273,15 +281,15 @@ test('POST /api/admin/orders/:code/status hủy đơn hoàn sách + Điểm Xanh
   db.raw
     .prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-1', 'admin@soilsach.vn', 'admin', 'Admin', 'Admin', 'admin')")
     .run();
-  db.raw.prepare("UPDATE users SET points_balance = 10 WHERE id = 'demo-minhanh'").run();
+  db.raw.prepare("UPDATE users SET points_balance = 1000 WHERE id = 'demo-minhanh'").run();
   db.raw.prepare("UPDATE books SET available = 0 WHERE sku IN ('SOIL-001', 'SOIL-002')").run();
 
   // Đơn 1: kiểm hủy tuần tự, gọi lại status 5 và chặn 409 khi đổi trạng thái tiếp
   db.raw
     .prepare(
       `INSERT INTO orders (code, user_id, customer_name, customer_phone, customer_email, recipient_province, recipient_district, recipient_ward, recipient_address, payment_method, payment_confirmed, subtotal, shipping_fee, points_used, points_discount, total, status)
-       VALUES ('SS-CANCEL-01', 'demo-minhanh', 'Minh Anh', '0912345678', '', 'TP.HCM', 'Q1', 'Bến Nghé', '123 Lê Lợi', 'vietqr', 0, 55000, 25000, 5, 5000, 75000, 'pending'),
-              ('SS-RACE-01', 'demo-minhanh', 'Minh Anh', '0912345678', '', 'TP.HCM', 'Q1', 'Bến Nghé', '123 Lê Lợi', 'cod', 0, 68000, 25000, 4, 4000, 89000, 'pending')`
+       VALUES ('SS-CANCEL-01', 'demo-minhanh', 'Minh Anh', '0912345678', '', 'TP.HCM', 'Q1', 'Bến Nghé', '123 Lê Lợi', 'vietqr', 0, 55000, 20000, 500, 5000, 70000, 'pending'),
+              ('SS-RACE-01', 'demo-minhanh', 'Minh Anh', '0912345678', '', 'TP.HCM', 'Q1', 'Bến Nghé', '123 Lê Lợi', 'cod', 0, 68000, 20000, 400, 4000, 84000, 'pending')`
     )
     .run();
   db.raw
@@ -312,7 +320,7 @@ test('POST /api/admin/orders/:code/status hủy đơn hoàn sách + Điểm Xanh
   assert.equal(cancelJson.order.cancelReason, 'Khách yêu cầu hủy');
 
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-001'").get().available, 1);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 15);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 1500);
   assert.equal(
     db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE ref_id = 'SS-CANCEL-01'").get().n,
     1
@@ -321,7 +329,7 @@ test('POST /api/admin/orders/:code/status hủy đơn hoàn sách + Điểm Xanh
   // 2. Gọi lại status: 5 không cộng trùng điểm; đổi sang trạng thái khác trả 409
   const repeatCancel = await postStatus('SS-CANCEL-01', { status: 5 });
   assert.equal(repeatCancel.status, 200);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 15);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 1500);
 
   const afterCancel = await postStatus('SS-CANCEL-01', { status: 1 });
   assert.equal(afterCancel.status, 409);
@@ -334,7 +342,7 @@ test('POST /api/admin/orders/:code/status hủy đơn hoàn sách + Điểm Xanh
   assert.equal(r1.status, 200);
   assert.equal(r2.status, 200);
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-002'").get().available, 1);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 19);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 1900);
   assert.equal(
     db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE ref_id = 'SS-RACE-01'").get().n,
     1
@@ -371,4 +379,134 @@ test('GET /api/admin/orders chia chunk fetchItemsByOrderCodes khi có >100 đơn
   const json = await res.json();
   assert.equal(json.orders.length, 120);
   assert.ok(json.orders.every((o) => o.items.length === 1 && o.items[0].sku === 'SOIL-001'));
+});
+
+test('POST /api/admin/community/posts/:id/moderate thưởng 0/50/100/150, chống cộng trùng khi sửa/ẩn và race double-approve', async () => {
+  let barrierEnabled = false;
+  let arrived = 0;
+  let release;
+  const bothReady = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  const db = openTestDb({
+    async onBeforeBatch() {
+      if (!barrierEnabled) return;
+      arrived += 1;
+      if (arrived === 2) release();
+      await bothReady;
+    },
+  });
+  const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
+  db.raw
+    .prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-1', 'admin@soilsach.vn', 'admin', 'Admin', 'Admin', 'admin')")
+    .run();
+
+  const minhAnhCookie = await sessionCookieFor('demo-minhanh');
+  const ngocDiepCookie = await sessionCookieFor('demo-ngocdiep');
+  const adminCookie = await sessionCookieFor('admin-1');
+
+  const createPost = (cookie, body) =>
+    app.request('/api/community/posts', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, env);
+
+  const moderate = (id, body) =>
+    app.request(`/api/admin/community/posts/${id}/moderate`, {
+      method: 'POST',
+      headers: { Cookie: adminCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }, env);
+
+  // 1. Bài ngắn không ảnh (<= 600) -> duyệt 0 điểm, không ghi point_transactions
+  const p0 = (await (await createPost(ngocDiepCookie, {
+    type: 'cam-nhan',
+    body: 'Bài cảm nhận ngắn khoảng năm mươi ký tự để kiểm tra.',
+  })).json()).post;
+  const mod0 = await (await moderate(p0.id, { status: 'published' })).json();
+  assert.equal(mod0.post.pointsAwarded, 0);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-ngocdiep'").get().points_balance, 0);
+  assert.equal(
+    db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE ref_type = 'community_post' AND ref_id = ?").get(p0.id).n,
+    0
+  );
+
+  // 2. Bài ngắn có ảnh -> duyệt +50 điểm
+  const p50 = (await (await createPost(ngocDiepCookie, {
+    type: 'ke-sach',
+    body: 'Góc kệ sách cuối tuần của mình bên cửa sổ rất chill.',
+    images: ['/api/media/community/demo-ngocdiep/1.jpg'],
+  })).json()).post;
+  const mod50 = await (await moderate(p50.id, { status: 'published' })).json();
+  assert.equal(mod50.post.pointsAwarded, 50);
+  assert.equal(mod50.post.updatedAt, null);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-ngocdiep'").get().points_balance, 50);
+
+  // Sửa bài đã thưởng (PATCH -> pending) rồi duyệt lại -> KHÔNG cộng trùng
+  const patchAwarded = await app.request(`/api/community/posts/${p50.id}`, {
+    method: 'PATCH',
+    headers: { Cookie: ngocDiepCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'ke-sach',
+      body: 's'.repeat(650),
+      images: ['/api/media/community/demo-ngocdiep/1.jpg'],
+    }),
+  }, env);
+  assert.equal(patchAwarded.status, 200);
+  assert.equal((await patchAwarded.json()).post.status, 'pending');
+  const reMod50 = await (await moderate(p50.id, { status: 'published' })).json();
+  assert.equal(reMod50.post.pointsAwarded, 50);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-ngocdiep'").get().points_balance, 50);
+
+  // Ẩn rồi duyệt lại (hidden -> published) -> KHÔNG cộng điểm
+  await moderate(p50.id, { status: 'hidden' });
+  await moderate(p50.id, { status: 'published' });
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-ngocdiep'").get().points_balance, 50);
+
+  // 3. Bài ngắn duyệt 0đ (p0) được tác giả sửa dài > 600 ký tự -> duyệt lại cộng +100 đúng 1 lần
+  await app.request(`/api/community/posts/${p0.id}`, {
+    method: 'PATCH',
+    headers: { Cookie: ngocDiepCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'cam-nhan',
+      body: 'k'.repeat(601),
+    }),
+  }, env);
+  const mod100 = await (await moderate(p0.id, { status: 'published' })).json();
+  assert.equal(mod100.post.pointsAwarded, 100);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-ngocdiep'").get().points_balance, 150);
+  const tx100 = db.raw
+    .prepare("SELECT delta, expires_at, created_at FROM point_transactions WHERE ref_type = 'community_post' AND ref_id = ?")
+    .get(p0.id);
+  assert.equal(tx100.delta, 100);
+  const exp100 = new Date(tx100.created_at);
+  exp100.setUTCMonth(exp100.getUTCMonth() + 12);
+  assert.equal(tx100.expires_at, exp100.toISOString());
+
+  // 4. Bài dài có ảnh (+150) + concurrent double-approve race -> chỉ cộng +150 đúng 1 lần
+  const p150 = (await (await createPost(minhAnhCookie, {
+    type: 'cam-nhan',
+    body: 'm'.repeat(610),
+    images: ['/api/media/community/demo-minhanh/1.jpg'],
+  })).json()).post;
+  const balMinhAnhBefore = db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance;
+
+  barrierEnabled = true;
+  const [raceA, raceB] = await Promise.all([
+    moderate(p150.id, { status: 'published' }),
+    moderate(p150.id, { status: 'published' }),
+  ]);
+  barrierEnabled = false;
+  assert.equal(raceA.status, 200);
+  assert.equal(raceB.status, 200);
+  assert.equal(
+    db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance,
+    balMinhAnhBefore + 150
+  );
+  assert.equal(
+    db.raw.prepare("SELECT COUNT(*) AS n FROM point_transactions WHERE ref_type = 'community_post' AND ref_id = ?").get(p150.id).n,
+    1
+  );
 });

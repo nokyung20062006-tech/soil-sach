@@ -6,8 +6,13 @@ export const SHIPPING_FEE = 20000;
 // Số ngày một cuốn còn mang nhãn "Mới lên kệ".
 export const NEW_ARRIVAL_DAYS = 14;
 
-export const POINT_VALUE = 1000; // 1 Điểm Xanh = 1.000đ
+export const POINT_VALUE = 10; // 1 Điểm Xanh = 10đ (100 điểm = 1.000đ)
+export const POINT_LIFETIME_MONTHS = 12;
 export const POINTS_MAX_RATIO = 0.2; // tối đa 20% tiền sách mỗi đơn
+export const REVIEW_LONG_CHARS = 600;
+export const POINTS_LONG_CONTENT = 100;
+export const POINTS_WITH_IMAGE = 50;
+export const POINTS_HELPFUL_VOTE = 5;
 
 export const CATEGORIES = [
   { name: 'Tình cảm', slug: 'tinh-cam', description: 'Những chuyện tình dịu dàng, day dứt và khó quên.' },

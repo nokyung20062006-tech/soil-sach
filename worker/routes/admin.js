@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { BUYBACK_STATUS } from '../../shared/constants.js';
+import { BUYBACK_STATUS, POINT_LIFETIME_MONTHS } from '../../shared/constants.js';
+import { calcContentPoints } from '../../shared/rules.js';
 import { bumpSyncStmts, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAdmin } from '../lib/session.js';
 import { mapBuybackRow, transitionBuybackStatus } from './buybacks.js';
 import { POST_SELECT_SQL, loadMappedPost, mapPostRow } from './community.js';
 import { ORDER_STATUS_KEYS, fetchItemsByOrderCodes, mapOrderRow } from './orders.js';
-import { moderateReview } from './reviews.js';
+import { addMonthsIso, moderateReview } from './reviews.js';
 
 const VALID_BUYBACK_STATUS = new Set(Object.values(BUYBACK_STATUS));
 const VALID_REVIEW_STATUS = new Set(['pending', 'approved', 'rejected']);
@@ -56,8 +57,14 @@ const mapAdminReviewRow = (row) => ({
   status: row.status,
   verifiedBuyer: Boolean(row.verified_buyer),
   pointsAwarded: Number(row.points_awarded ?? 0),
+  helpfulCount: Number(row.helpful_count ?? 0),
   reviewedAt: row.reviewed_at || null,
   createdAt: row.created_at,
+});
+
+const mapAdminPostRow = (row) => ({
+  ...mapPostRow(row, false),
+  pointsAwarded: Number(row.points_awarded ?? 0),
 });
 
 const adminRoutes = new Hono();
@@ -157,7 +164,7 @@ adminRoutes.get('/community/posts', async (c) => {
   `;
   const stmt = c.env.DB.prepare(sql);
   const res = await (statusFilter ? stmt.bind(statusFilter) : stmt).all();
-  return c.json({ posts: (res?.results || []).map((row) => mapPostRow(row, false)) });
+  return c.json({ posts: (res?.results || []).map(mapAdminPostRow) });
 });
 
 adminRoutes.post('/orders/:code/status', async (c) => {
@@ -292,7 +299,10 @@ adminRoutes.post('/reviews/:id/moderate', async (c) => {
 adminRoutes.post('/community/posts/:id/moderate', async (c) => {
   if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
   const id = c.req.param('id').trim();
-  const row = await c.env.DB.prepare('SELECT id, status, pinned FROM community_posts WHERE id = ? LIMIT 1').bind(id).first();
+  const row = await c.env.DB
+    .prepare('SELECT id, user_id, body, images_json, status, pinned, points_awarded FROM community_posts WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first();
   if (!row) return jsonError(c, 404, 'Không tìm thấy bài đăng.');
 
   const body = await readJson(c);
@@ -327,15 +337,65 @@ adminRoutes.post('/community/posts/:id/moderate', async (c) => {
   }
 
   const now = nowIso();
-  await c.env.DB.batch([
-    c.env.DB
-      .prepare('UPDATE community_posts SET status = ?, pinned = ? WHERE id = ?')
-      .bind(nextStatus, nextPinned, id),
-    ...bumpSyncStmts(c.env.DB, ['community'], now),
-  ]);
+  const shouldConsiderReward =
+    nextStatus === 'published' && row.status === 'pending' && Number(row.points_awarded || 0) === 0;
+  const awardPoints = shouldConsiderReward ? calcContentPoints(row.body, parseJson(row.images_json, [])) : 0;
 
-  const post = await loadMappedPost(c.env.DB, id, c.get('user'));
-  return c.json({ post });
+  if (awardPoints > 0) {
+    const expiresAt = addMonthsIso(now, POINT_LIFETIME_MONTHS);
+    try {
+      await c.env.DB.batch([
+        c.env.DB
+          .prepare(
+            `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
+             SELECT ?, ?, ?, ?, 'community_post', ?, ?, ?
+             WHERE EXISTS (SELECT 1 FROM community_posts WHERE id = ? AND status = 'pending' AND points_awarded = 0)`
+          )
+          .bind(
+            crypto.randomUUID(),
+            row.user_id,
+            awardPoints,
+            'Bài viết cộng đồng được duyệt',
+            row.id,
+            expiresAt,
+            now,
+            id
+          ),
+        c.env.DB
+          .prepare(
+            `UPDATE users SET points_balance = points_balance + ?, updated_at = ?
+             WHERE id = ? AND EXISTS (SELECT 1 FROM community_posts WHERE id = ? AND status = 'pending' AND points_awarded = 0)`
+          )
+          .bind(awardPoints, now, row.user_id, id),
+        c.env.DB
+          .prepare(
+            `UPDATE community_posts SET status = ?, pinned = ?, points_awarded = ?
+             WHERE id = ? AND status = 'pending' AND points_awarded = 0`
+          )
+          .bind(nextStatus, nextPinned, awardPoints, id),
+        ...bumpSyncStmts(c.env.DB, ['community'], now),
+      ]);
+    } catch (err) {
+      const msg = `${err?.message || ''} ${err?.errstr || ''}`;
+      if (/SQLITE_CONSTRAINT|constraint failed/i.test(msg)) {
+        return jsonError(c, 409, 'Bài viết này đã được cộng Điểm Xanh trước đó.');
+      }
+      throw err;
+    }
+  } else {
+    await c.env.DB.batch([
+      c.env.DB
+        .prepare('UPDATE community_posts SET status = ?, pinned = ? WHERE id = ?')
+        .bind(nextStatus, nextPinned, id),
+      ...bumpSyncStmts(c.env.DB, ['community'], now),
+    ]);
+  }
+
+  const [post, awardedRow] = await Promise.all([
+    loadMappedPost(c.env.DB, id, c.get('user')),
+    c.env.DB.prepare('SELECT points_awarded FROM community_posts WHERE id = ?').bind(id).first(),
+  ]);
+  return c.json({ post: { ...post, pointsAwarded: Number(awardedRow?.points_awarded ?? 0) } });
 });
 
 adminRoutes.get('/contact', async (c) => {

@@ -517,7 +517,8 @@ main { padding-bottom: 64px; }
 /* Điểm Xanh ở Thanh toán */
 .points-box { display: grid; gap: 10px; }
 .points-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.points-row .input { width: 110px; }
+.points-row .input { width: 128px; }
+.points-slider { width: 100%; accent-color: var(--burgundy); cursor: pointer; }
 .fav-btn.on { background: rgba(118, 47, 61, 0.1); }
 .stars { border: none; padding: 0; margin: 0 0 8px; display: flex; gap: 4px; }
 .stars button { background: none; border: none; font-size: 1.8rem; line-height: 1; color: var(--warm-sand); padding: 0 2px; }
@@ -616,6 +617,10 @@ main { padding-bottom: 64px; }
 .act-btn:hover { background: var(--soft-sand); }
 .act-btn.on { color: var(--burgundy); font-weight: 600; }
 .act-btn svg { width: 18px; height: 18px; }
+.helpful-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warm-sand); background: none; color: var(--warm-ink); padding: 4px 10px; border-radius: 4px; font-size: 0.85rem; }
+.helpful-btn:hover:not(:disabled) { background: var(--soft-sand); }
+.helpful-btn.on { color: var(--burgundy); border-color: var(--burgundy); font-weight: 600; }
+.helpful-btn:disabled { opacity: 0.7; cursor: default; }
 .post--compact { gap: 8px; }
 .post-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 @media (max-width: 1023px) { .post-row { grid-template-columns: 1fr; } }

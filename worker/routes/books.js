@@ -54,6 +54,8 @@ function mapReviewRow(row) {
     status: row.status,
     verifiedBuyer: Boolean(row.verified_buyer),
     pointsAwarded: Number(row.points_awarded ?? 0),
+    helpfulCount: Number(row.helpful_count ?? 0),
+    helpfulByMe: Boolean(row.helpful_by_me),
     reviewedAt: row.reviewed_at || null,
     createdAt: row.created_at,
     displayName: row.display_name,
@@ -124,15 +126,17 @@ booksRoutes.get('/:slug', async (c) => {
   const revRes = await c.env.DB
     .prepare(
       `SELECT r.id, r.book_sku, r.user_id, r.rating, r.body, r.images_json,
-              r.status, r.verified_buyer, r.points_awarded, r.reviewed_at, r.created_at,
+              r.status, r.verified_buyer, r.points_awarded, r.helpful_count, r.reviewed_at, r.created_at,
+              CASE WHEN rh.user_id IS NOT NULL THEN 1 ELSE 0 END AS helpful_by_me,
               u.display_name, u.username, u.avatar_url
        FROM book_reviews r
        JOIN users u ON u.id = r.user_id
+       LEFT JOIN review_helpful rh ON rh.review_id = r.id AND rh.user_id = ?
        WHERE r.book_sku = ?
          AND (r.status = 'approved' OR (? IS NOT NULL AND r.user_id = ? AND r.status = 'pending'))
        ORDER BY r.created_at DESC`
     )
-    .bind(book.sku, user?.id ?? null, user?.id ?? null)
+    .bind(user?.id ?? null, book.sku, user?.id ?? null, user?.id ?? null)
     .all();
 
   const reviews = (revRes?.results || []).map(mapReviewRow);

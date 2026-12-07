@@ -171,22 +171,22 @@ Không có thanh toán bằng thẻ tín dụng. Mỗi lựa chọn dùng radio 
 ### **E. Sử dụng Điểm Xanh**
 
 - Tiêu đề: **Sử dụng Điểm Xanh** (chỉ hiện khi đã đăng nhập; khách chưa đăng nhập thấy dòng nhắc đăng nhập)
-- Ví dụ hiển thị: "Bạn đang có 30 Điểm Xanh."
-- Quy đổi: "1 Điểm Xanh = 1.000đ."
-- Ô nhập số điểm hoặc nút "Sử dụng tối đa".
+- Ví dụ hiển thị: "Bạn đang có 3.000 Điểm Xanh."
+- Quy đổi: "100 Điểm Xanh = 1.000đ (1 điểm = 10đ)."
+- Ô nhập số điểm, thanh trượt chọn nhanh, nút "Sử dụng tối đa" và nút "Đặt lại".
 - Hiển thị số tiền được giảm và số điểm còn lại.
 
 Ví dụ:
 
-- Số dư: 30 điểm.
-- Điểm sử dụng: 10 điểm.
+- Số dư: 3.000 điểm.
+- Điểm sử dụng: 1.000 điểm.
 - Giá trị giảm: 10.000đ.
-- Điểm còn lại: 20 điểm.
+- Điểm còn lại: 2.000 điểm.
 
 Quy tắc:
 
 - Không dùng nhiều hơn số dư.
-- Tối đa 20% giá trị tiền sách (không tính phí vận chuyển), đúng như Điều khoản mục 8. Với đơn demo 95.000đ, tối đa 19 điểm.
+- Tối đa 20% giá trị tiền sách (không tính phí vận chuyển), đúng như Điều khoản mục 8. Với đơn demo 95.000đ, tối đa 1.900 điểm (19.000đ).
 - Cập nhật tổng tiền ngay khi thay đổi số điểm.
 - Chỉ trừ điểm sau khi đơn được đặt thành công theo quy trình demo.
 
@@ -457,11 +457,11 @@ Chúng mình mong muốn Soil Sách luôn là một nơi văn minh và tích c�
 
 ### 8. Điểm Xanh
 
-Điểm Xanh là chương trình tích lũy điểm thưởng của Soil Sách, được xây dựng nhằm khuyến khích người dùng chia sẻ trải nghiệm và góp phần kéo dài vòng đời của những cuốn sách. Bạn có thể tích lũy điểm thông qua các hoạt động hợp lệ như viết đánh giá sách được duyệt (có thêm điểm nếu kèm ảnh thật của cuốn sách) hoặc hoàn tất giao dịch bán sách cho Soil Sách theo chương trình thu mua. Điểm Xanh chỉ dùng được khi bạn đã đăng nhập.
+Điểm Xanh là chương trình tích lũy điểm thưởng của Soil Sách, được xây dựng nhằm khuyến khích người dùng chia sẻ trải nghiệm và góp phần kéo dài vòng đời của những cuốn sách. Bạn có thể tích lũy điểm thông qua các hoạt động hợp lệ như: viết đánh giá sách được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi kèm ảnh thật của cuốn sách, tối đa 150 điểm; **+5 điểm** cho mỗi lượt người đọc khác đánh dấu Hữu ích), viết bài chia sẻ trong Cộng đồng được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi có ảnh, tối đa 150 điểm và mỗi bài nhận thưởng tối đa 1 lần), hoặc hoàn tất giao dịch bán lại sách cho Soil Sách theo chương trình thu mua. Điểm Xanh chỉ dùng được khi bạn đã đăng nhập.
 
-Theo quy đổi của Soil Sách, **01 Điểm Xanh tương đương 1.000đ**. Điểm có thể được sử dụng để giảm giá trị sách trong đơn hàng tiếp theo. Mỗi đơn hàng được sử dụng tối đa số điểm tương đương **20% giá trị tiền sách trước phí vận chuyển**. Điểm Xanh không được quy đổi thành tiền mặt hoặc chuyển nhượng cho tài khoản khác.
+Theo quy đổi của Soil Sách, **100 Điểm Xanh tương đương 1.000đ** (1 điểm = 10đ). Điểm có thể được sử dụng để giảm giá trị sách trong đơn hàng tiếp theo. Mỗi đơn hàng được sử dụng tối đa số điểm tương đương **20% giá trị tiền sách trước phí vận chuyển**. Điểm Xanh không được quy đổi thành tiền mặt hoặc chuyển nhượng cho tài khoản khác.
 
-Để đảm bảo quyền lợi cho người dùng, Điểm Xanh có thời hạn sử dụng **12 tháng kể từ ngày được cộng vào tài khoản** [TBD: xác nhận thời hạn]. Điểm chỉ được ghi nhận sau khi hoạt động tương ứng được hệ thống xác nhận, chẳng hạn sau khi đánh giá được quản trị viên duyệt hoặc giao dịch thu mua sách hoàn tất.
+Để đảm bảo quyền lợi cho người dùng, Điểm Xanh có thời hạn sử dụng **12 tháng kể từ ngày được cộng vào tài khoản**. Điểm chỉ được ghi nhận sau khi hoạt động tương ứng được hệ thống xác nhận, chẳng hạn sau khi đánh giá hoặc bài viết cộng đồng được quản trị viên duyệt, nhận lượt Hữu ích hợp lệ, hoặc giao dịch thu mua sách hoàn tất.
 
 Trong trường hợp đơn hàng bị hủy hoặc giao dịch không hoàn tất, số điểm đã sử dụng sẽ được hoàn lại vào tài khoản nếu giao dịch đáp ứng điều kiện hoàn điểm. Soil Sách có quyền điều chỉnh hoặc thu hồi điểm được cộng do lỗi hệ thống, gian lận hoặc hành vi lợi dụng chương trình trái với quy định.
 

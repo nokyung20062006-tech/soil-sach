@@ -163,7 +163,10 @@ export default function PublicProfile() {
                       <span className="small muted"> · {r.bookAuthor}</span>
                       {r.verifiedBuyer && <span className="badge badge--new" style={{ marginLeft: 8 }}>Đã mua tại Soil Sách</span>}
                     </div>
-                    <span className="small muted">{r.rating}/5 ★ · {formatDate(r.reviewedAt || r.createdAt)}</span>
+                    <span className="small muted">
+                      {r.rating}/5 ★ · {formatDate(r.reviewedAt || r.createdAt)}
+                      {r.helpfulCount > 0 && ` · ${r.helpfulCount} lượt hữu ích`}
+                    </span>
                   </div>
                   {r.body && <p style={{ margin: '0 0 10px' }}>{r.body}</p>}
                   {Array.isArray(r.images) && r.images.length > 0 && (

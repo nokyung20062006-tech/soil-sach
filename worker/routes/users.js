@@ -49,7 +49,7 @@ usersRoutes.get('/:username', async (c) => {
     c.env.DB
       .prepare(
         `SELECT r.id, r.book_sku, r.rating, r.body, r.images_json,
-                r.verified_buyer, r.reviewed_at, r.created_at,
+                r.verified_buyer, r.helpful_count, r.reviewed_at, r.created_at,
                 b.slug AS book_slug, b.title AS book_title, b.author AS book_author
          FROM book_reviews r
          JOIN books b ON b.sku = r.book_sku
@@ -97,6 +97,7 @@ usersRoutes.get('/:username', async (c) => {
     body: r.body || '',
     images: parseJson(r.images_json, []),
     verifiedBuyer: Boolean(r.verified_buyer),
+    helpfulCount: Number(r.helpful_count ?? 0),
     reviewedAt: r.reviewed_at || null,
     createdAt: r.created_at,
   }));

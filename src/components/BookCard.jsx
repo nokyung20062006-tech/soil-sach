@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { conditionInfo } from '../lib/constants.js';
-import { formatMoney, isNewArrival } from '../lib/format.js';
-import { BookImage, ConditionBadge, NewBadge, SoldBadge, Value } from './ui.jsx';
+import { formatMoney, isNewArrival, isTbd } from '../lib/format.js';
+import { BookImage, ConditionBadge, NewBadge, SoldBadge } from './ui.jsx';
 
 // Product card dùng ở mọi nơi có danh sách sách (docs/product.md mục 2).
 export default function BookCard({ book }) {
@@ -21,7 +21,7 @@ export default function BookCard({ book }) {
       <div className="card__body">
         <h3 className="card__title">{book.title}</h3>
         <p className="card__author">{book.author}</p>
-        <p className="card__flaw"><Value v={book.flaw} /></p>
+        {book.flaw && !isTbd(book.flaw) && <p className="card__flaw">{book.flaw}</p>}
         <div className="card__price">
           <span className="price">{formatMoney(book.price)}</span>
           <span className="price-old">{formatMoney(book.coverPrice)}</span>

@@ -17,8 +17,8 @@ export const STATUS_HELP = {
 };
 
 export const DELIVERY_METHODS = [
-  { value: 'ship', label: 'Gửi qua đơn vị vận chuyển, người gửi tự chịu phí.', tbd: '[TBD: xác nhận phí và đơn vị]' },
-  { value: 'meetup', label: 'Mang đến điểm hẹn.', tbd: '[TBD: địa chỉ điểm hẹn và khung giờ]' },
+  { value: 'ship', label: 'Gửi qua đơn vị vận chuyển, người gửi tự chịu phí.' },
+  { value: 'meetup', label: 'Mang đến điểm hẹn.' },
   { value: 'pickup', label: 'Soil Sách nhận lô lớn tại nhà.', disabled: true, note: 'Chưa mở trong bản demo. Vui lòng liên hệ Soil Sách.' },
 ];
 export const deliveryLabel = (v) => DELIVERY_METHODS.find((d) => d.value === v)?.label || v;

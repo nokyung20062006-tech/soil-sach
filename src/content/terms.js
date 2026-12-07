@@ -16,7 +16,7 @@ export const TERMS_SECTIONS = [
     "title": "Thông tin và tình trạng sách",
     "paragraphs": [
       "Tại Soil Sách, phần lớn sản phẩm là sách đã qua sử dụng. Vì vậy, mỗi cuốn sách có thể mang những dấu vết nhỏ của hành trình trước đó như vết ố nhẹ, góc sách hơi cong, bìa có dấu hiệu trầy xước hoặc một vài ghi chú. Đây cũng là nét đặc trưng của sách cũ, nhưng chúng mình luôn cố gắng mô tả trung thực để bạn có thể lựa chọn phù hợp.",
-      "Tình trạng sách được phân thành bốn mức: **Như mới**, dành cho những cuốn gần như không có lỗi đáng kể; **Tốt**, dành cho sách có dấu hiệu sử dụng nhẹ như hơi ố hoặc xước nhẹ; **Khá**, dành cho sách có lỗi nhìn rõ như ố vàng, gạch chân hoặc trầy bìa; **Cũ**, dành cho sách có nhiều dấu hiệu sử dụng nhưng vẫn đọc được. Mỗi cuốn đều có ảnh thật và danh sách lỗi cụ thể trên trang chi tiết.",
+      "Tình trạng sách được phân thành bốn mức: **Như mới**, dành cho những cuốn gần như không có lỗi đáng kể; **Tốt**, dành cho sách có dấu hiệu sử dụng nhẹ như hơi ố hoặc xước nhẹ; **Khá**, dành cho sách có nhiều dấu hiệu sử dụng nhưng vẫn đọc được; **Cũ**, dành cho sách có lỗi nhìn rõ như ố vàng, gạch chân hoặc trầy bìa. Mỗi cuốn đều có ảnh thật và danh sách lỗi cụ thể trên trang chi tiết.",
       "Thông tin về tên sách, tác giả, giá bán, tình trạng và hình ảnh thật của sách sẽ được hiển thị trên trang chi tiết của từng cuốn. Chúng mình khuyến khích bạn xem kỹ những thông tin này trước khi đặt hàng để tìm được cuốn sách phù hợp với mong muốn của mình."
     ]
   },
@@ -105,7 +105,7 @@ export const TERMS_SECTIONS = [
     "title": "Liên hệ với Soil Sách",
     "paragraphs": [
       "Nếu có bất kỳ thắc mắc nào về sản phẩm, đơn hàng hoặc các điều khoản trên, đừng ngần ngại liên hệ với chúng mình. Soil Sách luôn sẵn sàng lắng nghe và hỗ trợ để hành trình tìm kiếm những cuốn sách tiếp theo của bạn trở nên dễ dàng hơn.",
-      "Bạn có thể tìm thấy thông tin liên hệ tại mục **Liên hệ** ở cuối website: [TBD: email, Zalo, hotline]."
+      "Bạn có thể tìm thấy thông tin liên hệ tại mục **Liên hệ** ở cuối website: Email hello@soilsach.example, Hotline 0900 000 000, Facebook Soil Sách, Instagram @soilsach.vn, TikTok @soilsach.vn."
     ]
   }
 ];

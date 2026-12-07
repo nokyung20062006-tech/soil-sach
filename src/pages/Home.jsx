@@ -53,6 +53,37 @@ export default function Home() {
         <span className="hero__label">Ảnh sẽ cập nhật</span>
       </section>
 
+      {/* 1A. Bạn có biết? */}
+      <section className="section section--sand">
+        <div className="container">
+          <div className="did-you-know__head">
+            <h2>Bạn có biết?</h2>
+            <span className="did-you-know__line" aria-hidden="true" />
+            <span className="did-you-know__brand">SÁCH CŨ, CHUYỆN MỚI.</span>
+          </div>
+          <div className="did-you-know__grid">
+            <div className="did-you-know__item">
+              <div className="did-you-know__num">7,77 triệu tấn</div>
+              <p className="did-you-know__label">giấy tiêu dùng năm 2025</p>
+              <p className="did-you-know__desc">Tăng 10,8% so với năm 2024. Mỗi cuốn sách in mới đều góp vào con số này.</p>
+            </div>
+            <div className="did-you-know__item">
+              <div className="did-you-know__num">~50.000</div>
+              <p className="did-you-know__label">đầu sách xuất bản mỗi năm</p>
+              <p className="did-you-know__desc">Năm 2024 bình quân gần 6 bản sách trên đầu người. Sách còn quý, đừng để nằm im trên kệ.</p>
+            </div>
+            <div className="did-you-know__item">
+              <div className="did-you-know__num">3–7 kg CO<sub>2</sub></div>
+              <p className="did-you-know__label">ước tính cho mỗi cuốn sách in</p>
+              <p className="did-you-know__desc">Trao một cuốn sách cũ cho người đọc mới là tiết kiệm được phần phát thải đó.</p>
+            </div>
+          </div>
+          <p className="did-you-know__source">
+            Nguồn: Tạp chí Công Thương, VOV, Tuổi Trẻ, Penguin US. Mức carbon là ước tính chung của ngành, không phải số đo riêng cho Việt Nam.
+          </p>
+        </div>
+      </section>
+
       {/* 2. Danh mục nổi bật */}
       <section className="section">
         <div className="container">

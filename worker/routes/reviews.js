@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { LIMITS } from '../../shared/constants.js';
+import { LIMITS, POINT_LIFETIME_MONTHS, POINTS_HELPFUL_VOTE } from '../../shared/constants.js';
+import { calcContentPoints } from '../../shared/rules.js';
 import { bumpSyncStmts, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAuth } from '../lib/session.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-function addMonthsIso(iso, months) {
+export function addMonthsIso(iso, months) {
   const d = new Date(iso);
   d.setUTCMonth(d.getUTCMonth() + months);
   return d.toISOString();
@@ -38,38 +39,52 @@ export async function moderateReview(db, reviewId, decision, now = nowIso()) {
   if (decision === 'rejected') {
     await db.batch([
       db
-        .prepare("UPDATE book_reviews SET status = 'rejected', points_awarded = 0, reviewed_at = ? WHERE id = ?")
+        .prepare("UPDATE book_reviews SET status = 'rejected', points_awarded = 0, reviewed_at = ? WHERE id = ? AND status = 'pending'")
         .bind(now, row.id),
       ...syncStmts,
     ]);
   } else {
     const images = parseJson(row.images_json, []);
-    const points = Array.isArray(images) && images.length > 0 ? 3 : 2;
-    const expiresAt = addMonthsIso(now, 12);
-    const reason = `Đánh giá sách ${row.book_sku}`;
+    const points = calcContentPoints(row.body, images);
 
-    try {
+    if (points === 0) {
       await db.batch([
         db
-          .prepare("UPDATE book_reviews SET status = 'approved', points_awarded = ?, reviewed_at = ? WHERE id = ?")
-          .bind(points, now, row.id),
-        db
-          .prepare(
-            `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
-             VALUES (?, ?, ?, ?, 'review', ?, ?, ?)`
-          )
-          .bind(crypto.randomUUID(), row.user_id, points, reason, row.id, expiresAt, now),
-        db
-          .prepare('UPDATE users SET points_balance = points_balance + ?, updated_at = ? WHERE id = ?')
-          .bind(points, now, row.user_id),
+          .prepare("UPDATE book_reviews SET status = 'approved', points_awarded = 0, reviewed_at = ? WHERE id = ? AND status = 'pending'")
+          .bind(now, row.id),
         ...syncStmts,
       ]);
-    } catch (err) {
-      const msg = `${err?.message || ''} ${err?.errstr || ''}`;
-      if (/SQLITE_CONSTRAINT|constraint failed/i.test(msg)) {
-        throw httpError(409, 'Đánh giá này đã được cộng Điểm Xanh trước đó.');
+    } else {
+      const expiresAt = addMonthsIso(now, POINT_LIFETIME_MONTHS);
+      const reason = `Đánh giá sách ${row.book_sku}`;
+
+      try {
+        await db.batch([
+          db
+            .prepare(
+              `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
+               SELECT ?, ?, ?, ?, 'review', ?, ?, ?
+               WHERE EXISTS (SELECT 1 FROM book_reviews WHERE id = ? AND status = 'pending')`
+            )
+            .bind(crypto.randomUUID(), row.user_id, points, reason, row.id, expiresAt, now, row.id),
+          db
+            .prepare(
+              `UPDATE users SET points_balance = points_balance + ?, updated_at = ?
+               WHERE id = ? AND EXISTS (SELECT 1 FROM book_reviews WHERE id = ? AND status = 'pending')`
+            )
+            .bind(points, now, row.user_id, row.id),
+          db
+            .prepare("UPDATE book_reviews SET status = 'approved', points_awarded = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'")
+            .bind(points, now, row.id),
+          ...syncStmts,
+        ]);
+      } catch (err) {
+        const msg = `${err?.message || ''} ${err?.errstr || ''}`;
+        if (/SQLITE_CONSTRAINT|constraint failed/i.test(msg)) {
+          throw httpError(409, 'Đánh giá này đã được cộng Điểm Xanh trước đó.');
+        }
+        throw err;
       }
-      throw err;
     }
   }
 
@@ -84,6 +99,7 @@ export async function moderateReview(db, reviewId, decision, now = nowIso()) {
     status: updated.status,
     verifiedBuyer: Boolean(updated.verified_buyer),
     pointsAwarded: Number(updated.points_awarded ?? 0),
+    helpfulCount: Number(updated.helpful_count ?? 0),
     reviewedAt: updated.reviewed_at || null,
     createdAt: updated.created_at,
   };
@@ -187,6 +203,8 @@ reviewsRoutes.post('/', requireAuth, async (c) => {
         status: 'pending',
         verifiedBuyer: Boolean(verifiedBuyer),
         pointsAwarded: 0,
+        helpfulCount: 0,
+        helpfulByMe: false,
         reviewedAt: null,
         createdAt: now,
         displayName: user.displayName,
@@ -196,6 +214,66 @@ reviewsRoutes.post('/', requireAuth, async (c) => {
     },
     201
   );
+});
+
+reviewsRoutes.post('/:id/helpful', requireAuth, async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const user = c.get('user');
+  const id = c.req.param('id').trim();
+
+  const row = await c.env.DB.prepare('SELECT * FROM book_reviews WHERE id = ? LIMIT 1').bind(id).first();
+  if (!row) return jsonError(c, 404, 'Không tìm thấy đánh giá.');
+
+  if (row.status !== 'approved') {
+    if (user.id !== row.user_id && user.role !== 'admin') {
+      return jsonError(c, 404, 'Không tìm thấy đánh giá.');
+    }
+    return jsonError(c, 409, 'Đánh giá chưa được duyệt, chưa thể bình chọn hữu ích.');
+  }
+
+  if (row.user_id === user.id) {
+    return jsonError(c, 403, 'Bạn không thể tự đánh dấu hữu ích cho đánh giá của chính mình.');
+  }
+
+  const now = nowIso();
+  const expiresAt = addMonthsIso(now, POINT_LIFETIME_MONTHS);
+  try {
+    await c.env.DB.batch([
+      c.env.DB
+        .prepare('INSERT INTO review_helpful (review_id, user_id, created_at) VALUES (?, ?, ?)')
+        .bind(row.id, user.id, now),
+      c.env.DB
+        .prepare('UPDATE book_reviews SET helpful_count = (SELECT COUNT(*) FROM review_helpful WHERE review_id = ?) WHERE id = ?')
+        .bind(row.id, row.id),
+      c.env.DB
+        .prepare(
+          `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
+           VALUES (?, ?, ?, ?, 'review_helpful', ?, ?, ?)`
+        )
+        .bind(
+          crypto.randomUUID(),
+          row.user_id,
+          POINTS_HELPFUL_VOTE,
+          `Đánh giá sách ${row.book_sku} nhận lượt hữu ích`,
+          `${row.id}:${user.id}`,
+          expiresAt,
+          now
+        ),
+      c.env.DB
+        .prepare('UPDATE users SET points_balance = points_balance + ?, updated_at = ? WHERE id = ?')
+        .bind(POINTS_HELPFUL_VOTE, now, row.user_id),
+      ...bumpSyncStmts(c.env.DB, ['reviews'], now),
+    ]);
+  } catch (err) {
+    const msg = `${err?.message || ''} ${err?.errstr || ''}`;
+    if (/SQLITE_CONSTRAINT|constraint failed/i.test(msg)) {
+      return jsonError(c, 409, 'Bạn đã đánh dấu đánh giá này là hữu ích rồi.');
+    }
+    throw err;
+  }
+
+  const updated = await c.env.DB.prepare('SELECT helpful_count FROM book_reviews WHERE id = ?').bind(row.id).first();
+  return c.json({ helpful: true, helpfulCount: Number(updated?.helpful_count ?? 0) });
 });
 
 export default reviewsRoutes;

@@ -7,6 +7,9 @@ import { signToken } from '../worker/lib/crypto.js';
 
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
+const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-community-32-chars-minimum!';
 
 function openTestDb() {
@@ -14,6 +17,9 @@ function openTestDb() {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(initSql);
   db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
   return {
     raw: db,
     prepare(sql) {
@@ -77,6 +83,7 @@ test('GET /api/community/posts & /:id: ghim p1 đầu, lọc q/loai/tag/author, 
   const anonData = await anonRes.json();
   assert.equal(anonData.posts[0].id, 'p1');
   assert.equal(anonData.posts[0].pinned, true);
+  assert.equal('pointsAwarded' in anonData.posts[0], false);
   assert.equal(anonData.posts.some((p) => p.id === 'p-hidden'), false);
   assert.equal(anonData.popularTags.some((t) => t.tag === '#bian'), false);
   assert.ok(anonData.mentionedBooks.some((b) => b.sku === 'SOIL-001'));

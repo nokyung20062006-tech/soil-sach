@@ -1,8 +1,22 @@
 // Hàm định dạng, chuẩn hóa và luật kiểm tra dữ liệu thuần dùng chung cho src/ và worker/.
-import { NEW_ARRIVAL_DAYS } from './constants.js';
+import {
+  NEW_ARRIVAL_DAYS,
+  POINTS_LONG_CONTENT,
+  POINTS_WITH_IMAGE,
+  REVIEW_LONG_CHARS,
+} from './constants.js';
+
+// 3000 → "3.000"
+export const formatPoints = (n) => Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 // 55000 → "55.000đ"
-export const formatMoney = (n) => `${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
+export const formatMoney = (n) => `${formatPoints(n)}đ`;
+
+export const calcContentPoints = (body, images = []) => {
+  const len = typeof body === 'string' ? body.trim().length : 0;
+  const hasImg = Array.isArray(images) && images.length > 0;
+  return (len > REVIEW_LONG_CHARS ? POINTS_LONG_CONTENT : 0) + (hasImg ? POINTS_WITH_IMAGE : 0);
+};
 
 // Date → "05/12/2026 14:30" (hoặc chỉ ngày)
 export const formatDate = (d, withTime = false) => {

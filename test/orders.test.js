@@ -8,6 +8,9 @@ import { SHIPPING_FEE } from '../shared/constants.js';
 
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
+const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-orders-32-chars-minimum!';
 
 function openTestDb({ onBeforeBatch } = {}) {
@@ -15,6 +18,9 @@ function openTestDb({ onBeforeBatch } = {}) {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(initSql);
   db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
   return {
     raw: db,
     batchCalls: 0,
@@ -86,7 +92,7 @@ const VALID_RECIPIENT = {
 test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và chặn vượt hạn mức 20%', async () => {
   const db = openTestDb();
   const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
-  const userCookie = await sessionCookieFor('demo-minhanh'); // points_balance = 30
+  const userCookie = await sessionCookieFor('demo-minhanh'); // points_balance = 3000
 
   // Guest dùng Điểm Xanh -> 400
   const guestPtsRes = await app.request('/api/orders', {
@@ -96,13 +102,13 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
       skus: ['SOIL-001'],
       recipient: VALID_RECIPIENT,
       payment: 'cod',
-      pointsUsed: 5,
+      pointsUsed: 500,
       agreed: true,
     }),
   }, env);
   assert.equal(guestPtsRes.status, 400);
 
-  // SOIL-001 giá 55.000đ -> tối đa 20% = 11 điểm. Gửi 12 điểm -> 400
+  // SOIL-001 giá 55.000đ -> tối đa 20% = 11.000đ = 1.100 điểm. Gửi 1.101 điểm -> 400
   const overMaxRes = await app.request('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: userCookie },
@@ -110,13 +116,13 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
       skus: ['SOIL-001'],
       recipient: VALID_RECIPIENT,
       payment: 'cod',
-      pointsUsed: 12,
+      pointsUsed: 1101,
       agreed: true,
     }),
   }, env);
   assert.equal(overMaxRes.status, 400);
 
-  // Sách giá 200.000đ cho phép tối đa 40 điểm, nhưng user chỉ có 30 điểm -> gửi 35 trả 400
+  // Sách giá 251.000đ cho phép tối đa 5.020 điểm, nhưng user chỉ có 3.000 điểm -> gửi 3.500 trả 400
   const overBalRes = await app.request('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: userCookie },
@@ -124,7 +130,7 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
       skus: ['SOIL-001', 'SOIL-002', 'SOIL-003', 'SOIL-004'],
       recipient: VALID_RECIPIENT,
       payment: 'cod',
-      pointsUsed: 35,
+      pointsUsed: 3500,
       agreed: true,
     }),
   }, env);
@@ -144,7 +150,7 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
   }, env);
   assert.equal(soldRes.status, 409);
 
-  // Đặt hợp lệ với SKU trùng lặp + 10 điểm + vietqr: ALLOW_DEMO_TOOLS='false' phải ép paymentConfirmed=false dù body gửi true
+  // Đặt hợp lệ với SKU trùng lặp + tối đa 1.100 điểm (11.000đ) + vietqr: ALLOW_DEMO_TOOLS='false' phải ép paymentConfirmed=false dù body gửi true
   const okRes = await app.request('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: userCookie },
@@ -153,7 +159,7 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
       recipient: { ...VALID_RECIPIENT, phone: '+84 912.345.678' },
       payment: 'vietqr',
       paymentConfirmed: true,
-      pointsUsed: 10,
+      pointsUsed: 1100,
       agreed: true,
     }),
   }, env);
@@ -163,16 +169,16 @@ test('POST /api/orders tính tiền server-side, chặn guest dùng điểm và 
   assert.equal(order.items.length, 1);
   assert.equal(order.subtotal, 55000);
   assert.equal(order.shippingFee, SHIPPING_FEE);
-  assert.equal(order.pointsUsed, 10);
-  assert.equal(order.pointsDiscount, 10000);
-  assert.equal(order.total, 55000 + SHIPPING_FEE - 10000);
+  assert.equal(order.pointsUsed, 1100);
+  assert.equal(order.pointsDiscount, 11000);
+  assert.equal(order.total, 55000 + SHIPPING_FEE - 11000);
   assert.equal(order.paymentConfirmed, false);
   assert.equal(order.recipient.phone, '0912345678');
 
-  // Kiểm tra D1 đã trừ available, points_balance và tăng sync_markers
+  // Kiểm tra D1 đã trừ available, points_balance (3000 - 1100 = 1900) và tăng sync_markers
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-001'").get().available, 0);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 20);
-  assert.equal(db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version, 2);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 1900);
+  assert.equal(db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version, 3);
   assert.equal(db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'orders'").get().version, 2);
 
   // Khi ALLOW_DEMO_TOOLS='true', vietqr với paymentConfirmed: true được ghi nhận true
@@ -240,7 +246,7 @@ test('Concurrent double-buy cùng 1 sách: 1 thành công (201), 1 trả 409 Con
       skus: ['SOIL-002'],
       recipient: VALID_RECIPIENT,
       payment: 'cod',
-      pointsUsed: 5,
+      pointsUsed: 500,
       agreed: true,
     }),
   }, env);
@@ -253,8 +259,8 @@ test('Concurrent double-buy cùng 1 sách: 1 thành công (201), 1 trả 409 Con
   const errBody = await res2.json();
   assert.match(errBody.error, /Trước ngày em đến/);
 
-  // Điểm Xanh của demo-minhanh (người thua race) phải được rollback nguyên vẹn = 30
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 30);
+  // Điểm Xanh của demo-minhanh (người thua race) phải được rollback nguyên vẹn = 3000
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3000);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-002'").get().available, 0);
 });
@@ -280,7 +286,7 @@ test('SQLITE_CONSTRAINT trên points_balance trả 400 Bad Request thay vì 409'
       skus: ['SOIL-001'],
       recipient: VALID_RECIPIENT,
       payment: 'cod',
-      pointsUsed: 10,
+      pointsUsed: 1000,
       agreed: true,
     }),
   }, env);

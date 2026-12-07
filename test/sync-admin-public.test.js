@@ -8,6 +8,8 @@ import { signToken } from '../worker/lib/crypto.js';
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
 const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-t08-sync-admin-public-32!';
 
 function openTestDb() {
@@ -16,6 +18,8 @@ function openTestDb() {
   db.exec(initSql);
   db.exec(seedSql);
   db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
   return {
     raw: db,
     prepare(sql) {
@@ -172,9 +176,9 @@ test('GET /api/users/:username ẩn PII, kiểm shelf công khai/riêng tư, 3 s
     .run();
   db.raw
     .prepare(
-      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status, verified_buyer)
-       VALUES ('rev-ok', 'SOIL-001', 'demo-minhanh', 5, 'Sách đẹp, giấy hơi ngả màu nhẹ đúng như mô tả.', 'approved', 1),
-              ('rev-pend', 'SOIL-002', 'demo-minhanh', 4, 'Đánh giá này đang chờ duyệt nên chưa hiện công khai.', 'pending', 1)`
+      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status, verified_buyer, helpful_count)
+       VALUES ('rev-ok', 'SOIL-001', 'demo-minhanh', 5, 'Sách đẹp, giấy hơi ngả màu nhẹ đúng như mô tả.', 'approved', 1, 3),
+              ('rev-pend', 'SOIL-002', 'demo-minhanh', 4, 'Đánh giá này đang chờ duyệt nên chưa hiện công khai.', 'pending', 1, 0)`
     )
     .run();
 
@@ -198,6 +202,7 @@ test('GET /api/users/:username ẩn PII, kiểm shelf công khai/riêng tư, 3 s
   assert.equal(privBody.posts[0].id, 'p2');
   assert.equal(privBody.reviews.length, 1);
   assert.equal(privBody.reviews[0].bookSlug, 'kieu-hanh-va-dinh-kien');
+  assert.equal(privBody.reviews[0].helpfulCount, 3);
   assert.equal(privBody.shelf, null);
 
   // Kiểm tra tuyệt đối không lộ PII
@@ -230,7 +235,7 @@ test('GET /api/sync trả ETag, 304 khi If-None-Match khớp và 200 ETag mới 
   const etag1 = res1.headers.get('etag');
   assert.ok(etag1);
   const data1 = await res1.json();
-  assert.deepEqual(data1.versions, { books: 1, buybacks: 1, community: 1, orders: 1, reviews: 1 });
+  assert.deepEqual(data1.versions, { books: 2, buybacks: 1, community: 1, orders: 1, reviews: 1 });
   assert.ok(data1.updatedAt);
 
   // If-None-Match khớp -> 304 Not Modified, body rỗng
@@ -245,7 +250,7 @@ test('GET /api/sync trả ETag, 304 khi If-None-Match khớp và 200 ETag mới 
   assert.equal(res2.status, 200);
   const etag2 = res2.headers.get('etag');
   assert.notEqual(etag2, etag1);
-  assert.equal((await res2.json()).versions.books, 2);
+  assert.equal((await res2.json()).versions.books, 3);
 });
 
 test('/api/admin/* chặn 401/403 với khách và user thường; admin duyệt đơn, thu mua, review, ẩn bài, liên hệ', async () => {
@@ -286,7 +291,7 @@ test('/api/admin/* chặn 401/403 với khách và user thường; admin duyệt
   // 401 khi chưa đăng nhập & 403 khi user thường gọi
   const endpoints = [
     ['POST', '/api/admin/orders/SS-ADM-01/status', { status: 1 }],
-    ['POST', '/api/admin/buybacks/bb-1/status', { status: 'Đã báo giá', offerPoints: 20 }],
+    ['POST', '/api/admin/buybacks/bb-1/status', { status: 'Đã báo giá', offerPoints: 2000 }],
     ['POST', '/api/admin/reviews/rev-adm-1/moderate', { decision: 'approved' }],
     ['POST', '/api/admin/community/posts/p2/moderate', { status: 'hidden' }],
     ['GET', '/api/admin/contact', null],
@@ -322,20 +327,20 @@ test('/api/admin/* chặn 401/403 với khách và user thường; admin duyệt
   const bbRes = await app.request('/api/admin/buybacks/bb-1/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
-    body: JSON.stringify({ status: 'Đã báo giá', offerPoints: 25 }),
+    body: JSON.stringify({ status: 'Đã báo giá', offerPoints: 2500 }),
   }, env);
   assert.equal(bbRes.status, 200);
-  assert.equal((await bbRes.json()).request.offerPoints, 25);
+  assert.equal((await bbRes.json()).request.offerPoints, 2500);
 
-  // Admin duyệt review có ảnh -> +3 Điểm Xanh (30 -> 33)
+  // Admin duyệt review có ảnh -> +50 Điểm Xanh (3000 -> 3050)
   const revRes = await app.request('/api/admin/reviews/rev-adm-1/moderate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
     body: JSON.stringify({ decision: 'approved' }),
   }, env);
   assert.equal(revRes.status, 200);
-  assert.equal((await revRes.json()).review.pointsAwarded, 3);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 33);
+  assert.equal((await revRes.json()).review.pointsAwarded, 50);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3050);
 
   // Admin ẩn bài p2 & ghim p3
   const postRes = await app.request('/api/admin/community/posts/p2/moderate', {
@@ -371,7 +376,7 @@ test('Admin hủy đơn hoàn sách available=1, hoàn Điểm Xanh + ghi point_
   const userCookie = await sessionCookieFor('demo-minhanh');
   const adminCookie = await sessionCookieFor('admin-1');
 
-  // Đặt đơn thật dùng 10 Điểm Xanh cho SOIL-001 -> available=0, points_balance 30 -> 20
+  // Đặt đơn thật dùng 1000 Điểm Xanh cho SOIL-001 -> available=0, points_balance 3000 -> 2000
   const createRes = await app.request('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: userCookie },
@@ -379,7 +384,7 @@ test('Admin hủy đơn hoàn sách available=1, hoàn Điểm Xanh + ghi point_
       skus: ['SOIL-001'],
       agreed: true,
       payment: 'cod',
-      pointsUsed: 10,
+      pointsUsed: 1000,
       recipient: {
         name: 'Minh Anh',
         phone: '0912345678',
@@ -393,11 +398,11 @@ test('Admin hủy đơn hoàn sách available=1, hoàn Điểm Xanh + ghi point_
   assert.equal(createRes.status, 201);
   const orderCode = (await createRes.json()).order.code;
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-001'").get().available, 0);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 20);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 2000);
 
   const booksVerBefore = db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version;
 
-  // Admin hủy đơn (status = 5 / cancelled) -> hoàn sách + hoàn 10 điểm + ghi point_transactions
+  // Admin hủy đơn (status = 5 / cancelled) -> hoàn sách + hoàn 1000 điểm + ghi point_transactions
   const cancelRes = await app.request(`/api/admin/orders/${orderCode}/status`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
@@ -409,13 +414,13 @@ test('Admin hủy đơn hoàn sách available=1, hoàn Điểm Xanh + ghi point_
   assert.equal(cancelJson.order.cancelReason, 'Khách yêu cầu hủy');
 
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-001'").get().available, 1);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 30);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3000);
   assert.equal(db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version, booksVerBefore + 1);
 
   const refundTx = db.raw
     .prepare("SELECT delta, ref_type, ref_id FROM point_transactions WHERE user_id = 'demo-minhanh' AND ref_type = 'admin' AND ref_id = ?")
     .get(orderCode);
-  assert.deepEqual({ ...refundTx }, { delta: 10, ref_type: 'admin', ref_id: orderCode });
+  assert.deepEqual({ ...refundTx }, { delta: 1000, ref_type: 'admin', ref_id: orderCode });
 
   // Thử chuyển lại từ cancelled sang pending -> bị từ chối 409
   const reopenRes = await app.request(`/api/admin/orders/${orderCode}/status`, {
@@ -432,7 +437,7 @@ test('Admin hủy đơn hoàn sách available=1, hoàn Điểm Xanh + ghi point_
     body: JSON.stringify({ status: 5, cancelReason: 'Cập nhật lý do' }),
   }, env);
   assert.equal(repeatCancel.status, 200);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 30);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3000);
 });
 
 test('/api/demo/* chặn 403 khi ALLOW_DEMO_TOOLS="false" và chạy đủ flow + reset khi "true"', async () => {
@@ -454,9 +459,18 @@ test('/api/demo/* chặn 403 khi ALLOW_DEMO_TOOLS="false" và chạy đủ flow 
     .run();
   db.raw
     .prepare(
-      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status)
-       VALUES ('rev-demo-1', 'SOIL-001', 'demo-minhanh', 5, 'Sách đóng gói cẩn thận, đọc rất hay và bổ ích.', 'pending')`
+      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, images_json, status)
+       VALUES ('rev-demo-1', 'SOIL-001', 'demo-minhanh', 5, 'Sách đóng gói cẩn thận, đọc rất hay và bổ ích.', '["/api/media/reviews/demo-minhanh/1.jpg"]', 'pending')`
     )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status)
+       VALUES ('rev-demo-approved', 'SOIL-002', 'demo-minhanh', 5, 'Đánh giá đã duyệt để kiểm reset xóa review_helpful.', 'approved')`
+    )
+    .run();
+  db.raw
+    .prepare("INSERT INTO review_helpful (review_id, user_id) VALUES ('rev-demo-approved', 'demo-ngocdiep')")
     .run();
   db.raw.prepare("UPDATE books SET available = 0 WHERE sku = 'SOIL-001'").run();
 
@@ -484,7 +498,7 @@ test('/api/demo/* chặn 403 khi ALLOW_DEMO_TOOLS="false" và chạy đủ flow 
   const doneOrder = await app.request('/api/demo/orders/SS-DEMO-01/advance', { method: 'POST' }, devEnv);
   assert.equal(doneOrder.status, 409);
 
-  // Dev env -> advance buyback (Mới gửi -> Đang xem xét -> Đã báo giá 22 điểm)
+  // Dev env -> advance buyback (Mới gửi -> Đang xem xét -> Đã báo giá mặc định 2000 điểm)
   const bbStep1 = await app.request('/api/demo/buybacks/bb-demo-1/advance', { method: 'POST' }, devEnv);
   assert.equal(bbStep1.status, 200);
   assert.equal((await bbStep1.json()).request.status, 'Đang xem xét');
@@ -492,17 +506,17 @@ test('/api/demo/* chặn 403 khi ALLOW_DEMO_TOOLS="false" và chạy đủ flow 
   const bbStep2 = await app.request('/api/demo/buybacks/bb-demo-1/advance', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ offerPoints: 22 }),
+    body: JSON.stringify({}),
   }, devEnv);
   assert.equal(bbStep2.status, 200);
-  assert.equal((await bbStep2.json()).request.offerPoints, 22);
+  assert.equal((await bbStep2.json()).request.offerPoints, 2000);
 
-  // Dev env -> approve review -> +2 điểm (30 -> 32)
+  // Dev env -> approve review có ảnh -> +50 điểm (3000 -> 3050)
   const revApprove = await app.request('/api/demo/reviews/rev-demo-1/approve', { method: 'POST' }, devEnv);
   assert.equal(revApprove.status, 200);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 32);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3050);
 
-  // Dev env -> reset dữ liệu về seed ban đầu và tăng sync_markers
+  // Dev env -> reset dữ liệu về seed ban đầu (3000 điểm, xóa sạch review_helpful) và tăng sync_markers
   const beforeSync = db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version;
   const resetRes = await app.request('/api/demo/reset', { method: 'POST' }, devEnv);
   assert.equal(resetRes.status, 200);
@@ -511,9 +525,11 @@ test('/api/demo/* chặn 403 khi ALLOW_DEMO_TOOLS="false" và chạy đủ flow 
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-001'").get().available, 1);
   assert.equal(db.raw.prepare("SELECT available FROM books WHERE sku = 'SOIL-013'").get().available, 0);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM users').get().n, 4);
-  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 30);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3000);
+  assert.equal(db.raw.prepare("SELECT delta FROM point_transactions WHERE id = 'pt-demo-minhanh-init'").get().delta, 3000);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 0);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM buyback_requests').get().n, 0);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM review_helpful').get().n, 0);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM book_reviews').get().n, 0);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM community_posts').get().n, 5);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM community_comments').get().n, 12);

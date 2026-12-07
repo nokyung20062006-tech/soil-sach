@@ -9,7 +9,7 @@ import { moderateReview } from './reviews.js';
 
 const DEMO_USERS = [
   ['soil-sach', null, 'official@demo.soilsach', 'user', 1, 'Soil Sách', 'Soil Sách', 'soilsach', '/logo-mark.png', '', '[]', '', 0, '[]', 0, '2026-03-01T00:00:00.000Z'],
-  ['demo-minhanh', null, 'minhanh@demo.soilsach', 'user', 0, 'Nguyễn Minh Anh', 'Minh Anh', 'minhanh', '', '', '[]', '', 0, '[]', 30, '2026-03-01T00:00:00.000Z'],
+  ['demo-minhanh', null, 'minhanh@demo.soilsach', 'user', 0, 'Nguyễn Minh Anh', 'Minh Anh', 'minhanh', '', '', '[]', '', 0, '[]', 3000, '2026-03-01T00:00:00.000Z'],
   ['demo-ngocdiep', null, 'ngocdiep@demo.soilsach', 'user', 0, 'Hồ Ngọc Diệp', 'Hồ Ngọc Diệp', 'ngocdiep', '', '', '[]', '', 0, '[]', 0, '2026-11-20T00:00:00.000Z'],
   ['demo-baongoc', null, 'baongoc@demo.soilsach', 'user', 0, 'Trần Bảo Ngọc', 'Trần Bảo Ngọc', 'baongoc', '', '', '[]', '', 0, '[]', 0, '2026-12-01T00:00:00.000Z'],
 ];
@@ -143,7 +143,7 @@ demoRoutes.post('/buybacks/:id/advance', async (c) => {
   const body = await readJson(c);
   const opts = {};
   if (nextStatus === BUYBACK_STATUS.QUOTED) {
-    opts.offerPoints = body?.offerPoints !== undefined ? body.offerPoints : 20;
+    opts.offerPoints = body?.offerPoints !== undefined ? body.offerPoints : 2000;
   }
 
   try {
@@ -178,6 +178,7 @@ demoRoutes.post('/reset', async (c) => {
     db.prepare('DELETE FROM community_comments WHERE parent_id IS NOT NULL'),
     db.prepare('DELETE FROM community_comments'),
     db.prepare('DELETE FROM community_posts'),
+    db.prepare('DELETE FROM review_helpful'),
     db.prepare('DELETE FROM book_reviews'),
     db.prepare('DELETE FROM order_items'),
     db.prepare('DELETE FROM orders'),
@@ -244,7 +245,7 @@ demoRoutes.post('/reset', async (c) => {
     db
       .prepare(
         `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at)
-         VALUES ('pt-demo-minhanh-init', 'demo-minhanh', 30, 'Điểm demo ban đầu', 'system', 'demo-init', ?, ?)`
+         VALUES ('pt-demo-minhanh-init', 'demo-minhanh', 3000, 'Điểm demo ban đầu', 'system', 'demo-init', ?, ?)`
       )
       .bind(expiresAt, now),
     ...DEMO_POSTS.map((p) =>

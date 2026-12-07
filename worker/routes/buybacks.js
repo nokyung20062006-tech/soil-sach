@@ -3,6 +3,7 @@ import { BUYBACK_STATUS, CATEGORIES, CONDITIONS } from '../../shared/constants.j
 import { bumpSyncStmts, nextCounter, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAuth } from '../lib/session.js';
+import { addMonthsIso } from './reviews.js';
 
 const VALID_CATEGORIES = new Set(CATEGORIES.map((c) => c.name));
 const VALID_CONDITIONS = new Set(CONDITIONS.map((c) => c.name));
@@ -23,12 +24,6 @@ const ALLOWED_TRANSITIONS = {
 };
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
-
-function addMonthsIso(iso, months) {
-  const d = new Date(iso);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  return d.toISOString();
-}
 
 function isSafeBuybackPhoto(val, userId, allowDemo) {
   if (typeof val !== 'string') return false;

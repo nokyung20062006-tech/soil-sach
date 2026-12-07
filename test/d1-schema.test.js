@@ -6,6 +6,9 @@ import { bumpSyncStmts, nextCounter, nowIso, parseJson } from '../worker/lib/db.
 
 const initSql = fs.readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
 const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8');
+const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
+const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
+const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 
 function openDb() {
   const db = new DatabaseSync(':memory:');
@@ -161,4 +164,64 @@ test('worker/lib/db.js helpers hoạt động đúng với SQLite/D1', async () 
   assert.equal(rawDb.prepare("SELECT version FROM sync_markers WHERE scope = 'books'").get().version, 2);
   assert.equal(rawDb.prepare("SELECT version FROM sync_markers WHERE scope = 'orders'").get().version, 2);
   assert.equal(rawDb.prepare("SELECT version FROM sync_markers WHERE scope = 'community'").get().version, 1);
+});
+
+test('0005_diem_xanh_v2.sql tạo review_helpful, thêm cột, quy đổi x100 đúng 5 bảng và giữ nguyên points_discount', () => {
+  const db = openDb();
+  db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+
+  // Seed thêm dữ liệu trước khi chạy 0005 để kiểm tra quy đổi x100
+  db.prepare(
+    "INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES ('pt-spend', 'demo-minhanh', -5, 'Dùng điểm', 'order', 'SS-OLD-1')"
+  ).run();
+  db.prepare(
+    `INSERT INTO orders (code, user_id, customer_name, customer_phone, recipient_province, recipient_district, recipient_ward, recipient_address, payment_method, subtotal, shipping_fee, points_used, points_discount, total)
+     VALUES ('SS-OLD-1', 'demo-minhanh', 'Minh Anh', '0912345678', 'TP.HCM', 'Q1', 'P1', '123 Lê Lợi', 'cod', 55000, 20000, 10, 10000, 65000)`
+  ).run();
+  db.prepare(
+    `INSERT INTO buyback_requests (id, code, user_id, title, author, categories_json, quantity, condition, delivery, status, offer_points)
+     VALUES ('bb-old-1', 'TM-0001', 'demo-minhanh', 'Nhà giả kim', 'Paulo Coelho', '["Giả tưởng"]', 1, 'Tốt', 'ship', 'Đã báo giá', 25),
+            ('bb-old-2', 'TM-0002', 'demo-minhanh', 'Mắt biếc', 'Nguyễn Nhật Ánh', '["Tình cảm"]', 1, 'Tốt', 'ship', 'Mới gửi', NULL)`
+  ).run();
+  db.prepare(
+    `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status, points_awarded)
+     VALUES ('rev-old-1', 'SOIL-001', 'demo-minhanh', 5, 'Sách rất hay và đáng đọc lại nhiều lần.', 'approved', 3),
+            ('rev-old-2', 'SOIL-002', 'demo-ngocdiep', 4, 'Đang chờ duyệt nên chưa có điểm thưởng.', 'pending', 0)`
+  ).run();
+
+  db.exec(diemXanhV2Sql);
+
+  // Kiểm bảng & cột mới
+  const hasHelpfulTable = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_helpful'")
+    .get();
+  assert.ok(hasHelpfulTable);
+  assert.equal(db.prepare("SELECT helpful_count FROM book_reviews WHERE id = 'rev-old-1'").get().helpful_count, 0);
+  assert.equal(db.prepare("SELECT points_awarded FROM community_posts WHERE id = 'p1'").get().points_awarded, 0);
+
+  // Kiểm quy đổi x100 trên 5 bảng điểm + giữ nguyên points_discount
+  assert.equal(db.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, 3000);
+  assert.equal(db.prepare("SELECT delta FROM point_transactions WHERE id = 'pt-demo-minhanh-init'").get().delta, 3000);
+  assert.equal(db.prepare("SELECT delta FROM point_transactions WHERE id = 'pt-spend'").get().delta, -500);
+  const ord = db.prepare("SELECT points_used, points_discount FROM orders WHERE code = 'SS-OLD-1'").get();
+  assert.equal(ord.points_used, 1000);
+  assert.equal(ord.points_discount, 10000);
+  assert.equal(db.prepare("SELECT offer_points FROM buyback_requests WHERE id = 'bb-old-1'").get().offer_points, 2500);
+  assert.equal(db.prepare("SELECT offer_points FROM buyback_requests WHERE id = 'bb-old-2'").get().offer_points, null);
+  assert.equal(db.prepare("SELECT points_awarded FROM book_reviews WHERE id = 'rev-old-1'").get().points_awarded, 300);
+  assert.equal(db.prepare("SELECT points_awarded FROM book_reviews WHERE id = 'rev-old-2'").get().points_awarded, 0);
+
+  // Unique index chặn trùng cả community_post & review_helpful
+  for (const [refType, refId] of [
+    ['community_post', 'p1'],
+    ['review_helpful', 'rev-old-1:demo-ngocdiep'],
+  ]) {
+    const stmt = db.prepare(
+      `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES (?, 'demo-minhanh', 50, 'Thưởng', ?, ?)`
+    );
+    stmt.run(`pt-${refType}-1`, refType, refId);
+    assert.throws(() => stmt.run(`pt-${refType}-2`, refType, refId), /UNIQUE constraint failed/);
+  }
 });

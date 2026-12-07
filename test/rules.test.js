@@ -1,10 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CONDITIONS, SHIPPING_FEE } from '../shared/constants.js';
-import { contentRuleError, isValidPhone, normalize } from '../shared/rules.js';
+import {
+  CONDITIONS,
+  POINTS_HELPFUL_VOTE,
+  POINTS_LONG_CONTENT,
+  POINTS_WITH_IMAGE,
+  POINT_VALUE,
+  REVIEW_LONG_CHARS,
+  SHIPPING_FEE,
+} from '../shared/constants.js';
+import {
+  calcContentPoints,
+  contentRuleError,
+  formatMoney,
+  formatPoints,
+  isValidPhone,
+  normalize,
+} from '../shared/rules.js';
 
-test('SHIPPING_FEE là 20.000đ', () => {
+test('SHIPPING_FEE là 20.000đ và các hằng số Điểm Xanh v2', () => {
   assert.equal(SHIPPING_FEE, 20000);
+  assert.equal(POINT_VALUE, 10);
+  assert.equal(REVIEW_LONG_CHARS, 600);
+  assert.equal(POINTS_LONG_CONTENT, 100);
+  assert.equal(POINTS_WITH_IMAGE, 50);
+  assert.equal(POINTS_HELPFUL_VOTE, 5);
+});
+
+test('calcContentPoints tính 0/50/100/150 đúng mốc 20, 600, 601 ký tự và formatPoints', () => {
+  const s20 = 'a'.repeat(20);
+  const s600 = 'a'.repeat(600);
+  const s601 = 'a'.repeat(601);
+
+  assert.equal(calcContentPoints(s20, []), 0);
+  assert.equal(calcContentPoints(s600, []), 0);
+  assert.equal(calcContentPoints(`  ${s600}  `, []), 0);
+  assert.equal(calcContentPoints(s601, []), 100);
+
+  assert.equal(calcContentPoints(s20, ['img.jpg']), 50);
+  assert.equal(calcContentPoints(s600, ['img.jpg']), 50);
+  assert.equal(calcContentPoints(s601, ['img.jpg']), 150);
+
+  assert.equal(formatPoints(0), '0');
+  assert.equal(formatPoints(150), '150');
+  assert.equal(formatPoints(3000), '3.000');
+  assert.equal(formatPoints(-1200), '-1.200');
+  assert.equal(formatMoney(55000), '55.000đ');
+  assert.equal(formatMoney(-5000), '-5.000đ');
 });
 
 test('isValidPhone kiểm tra đúng SĐT Việt Nam và chuẩn hóa +84/khoảng trắng', () => {

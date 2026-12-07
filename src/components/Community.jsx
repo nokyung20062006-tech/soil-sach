@@ -1,6 +1,7 @@
 // Thành phần dùng chung cho Cộng đồng – docs/page-specs.md mục 3.5–3.7.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { POINTS_LONG_CONTENT, POINTS_WITH_IMAGE, REVIEW_LONG_CHARS } from '../../shared/constants.js';
 import { useAuth } from '../lib/auth.jsx';
 import { bookBySku, searchBooks, useBooks } from '../lib/books.js';
 import {
@@ -541,6 +542,9 @@ export function PostComposer({ post = null, onClose, onSaved }) {
             placeholder="Chia sẻ cảm nhận, kệ sách hoặc câu hỏi của bạn. Không ghi số điện thoại, địa chỉ hay liên kết ngoài."
           />
           <p className="small muted counter">{d.body.trim().length}/{LIMITS.bodyMax.toLocaleString('vi-VN')} (tối thiểu {LIMITS.bodyMin})</p>
+          <p className="small muted" style={{ margin: '4px 0 0' }}>
+            Bài viết trên {REVIEW_LONG_CHARS} ký tự (+{POINTS_LONG_CONTENT} điểm) và có ảnh (+{POINTS_WITH_IMAGE} điểm) được cộng Điểm Xanh sau khi duyệt (tối đa {POINTS_LONG_CONTENT + POINTS_WITH_IMAGE} điểm, mỗi bài tối đa 1 lần).
+          </p>
           {errors.body && <p className="field__error" role="alert">{errors.body}</p>}
         </div>
 

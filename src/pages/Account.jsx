@@ -7,7 +7,7 @@ import { POINT_VALUE, POINTS_MAX_RATIO, pointsBalance, useAuth } from '../lib/au
 import { bookBySku, useBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { CATEGORIES } from '../lib/constants.js';
-import { formatDate, formatMoney } from '../lib/format.js';
+import { formatDate, formatMoney, formatPoints } from '../lib/format.js';
 import { fetchMyOrders, isValidPhone, orderStatusLabel } from '../lib/orders.js';
 import { usePollSync } from '../lib/sync.js';
 import { BuybackRequests } from './SellBack.jsx';
@@ -214,12 +214,14 @@ function Points() {
       <h2>Điểm Xanh</h2>
       <div className="points-hero">
         <div>
-          <div className="points-hero__num">{balance}</div>
+          <div className="points-hero__num">{formatPoints(balance)}</div>
           <div className="muted">Điểm Xanh · tương đương {formatMoney(balance * POINT_VALUE)}</div>
         </div>
         <Link to="/tat-ca-sach" className="btn btn--primary">Mua sách</Link>
       </div>
-      <p className="small muted">Điểm Xanh dùng tối đa {POINTS_MAX_RATIO * 100}% giá trị sách mỗi đơn, không đổi thành tiền mặt.</p>
+      <p className="small muted">
+        100 Điểm Xanh = 1.000đ (1 điểm = 10đ). Điểm Xanh dùng tối đa {POINTS_MAX_RATIO * 100}% giá trị sách mỗi đơn, không đổi thành tiền mặt.
+      </p>
       <h3 style={{ marginTop: 24 }}>Lịch sử</h3>
       {user.points.length === 0 ? (
         <p className="muted">{EMPTY_TEXT}</p>
@@ -232,7 +234,9 @@ function Points() {
                 <tr key={p.id || i}>
                   <td>{formatDate(p.date)}</td>
                   <td>{p.text}</td>
-                  <td className={p.delta > 0 ? 'ok-text' : ''} style={{ fontWeight: 700 }}>{p.delta > 0 ? `+${p.delta}` : `−${-p.delta}`}</td>
+                  <td className={p.delta > 0 ? 'ok-text' : ''} style={{ fontWeight: 700 }}>
+                    {p.delta > 0 ? `+${formatPoints(p.delta)}` : `−${formatPoints(-p.delta)}`}
+                  </td>
                   <td>{p.expiresAt ? formatDate(p.expiresAt) : '—'}</td>
                 </tr>
               ))}
@@ -527,7 +531,7 @@ export default function Account() {
     setSyncTick((t) => t + 1);
     refresh();
   }, [refresh]);
-  usePollSync(['orders', 'buybacks'], onSync);
+  usePollSync(['orders', 'buybacks', 'reviews', 'community'], onSync);
 
   // Chưa đăng nhập: mở modal đăng nhập sau khi đã kiểm tra phiên xong.
   useEffect(() => {
@@ -605,7 +609,7 @@ export default function Account() {
             {SECTIONS.map(([k, label]) => (
               <NavLink key={k} to={`/tai-khoan/${k}`} onClick={guard} className={k === current ? 'active' : ''}>
                 {label}
-                {k === 'diem-xanh' && <span className="points-pill">{pointsBalance(user)}</span>}
+                {k === 'diem-xanh' && <span className="points-pill">{formatPoints(pointsBalance(user))}</span>}
               </NavLink>
             ))}
           </nav>

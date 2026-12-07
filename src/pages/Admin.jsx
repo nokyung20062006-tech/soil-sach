@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostStatusBadge, TypeTag, isMediaImage } from '../components/Community.jsx';
 import { api } from '../lib/api.js';
-import { useAuth } from '../lib/auth.jsx';
+import { POINT_VALUE, useAuth } from '../lib/auth.jsx';
 import { refreshBooks } from '../lib/books.js';
 import { BUYBACK_STATUS, deliveryLabel } from '../lib/buyback.js';
-import { formatDate, formatMoney } from '../lib/format.js';
+import { calcContentPoints, formatDate, formatMoney, formatPoints } from '../lib/format.js';
 import { ORDER_STEPS, orderStatusLabel, paymentLabel } from '../lib/orders.js';
 import { usePollSync } from '../lib/sync.js';
 
@@ -160,7 +160,7 @@ function OrdersTab({ items, busyKey, onUpdated, setError }) {
               </ul>
               <p>
                 Tạm tính {formatMoney(o.subtotal)} + Phí ship {formatMoney(o.shippingFee)}
-                {o.pointsUsed > 0 ? ` − ${o.pointsUsed} Điểm Xanh (${formatMoney(o.pointsDiscount)})` : ''}
+                {o.pointsUsed > 0 ? ` − ${formatPoints(o.pointsUsed)} Điểm Xanh (${formatMoney(o.pointsDiscount)})` : ''}
                 {' · '}
                 <strong>Tổng: {formatMoney(o.total)}</strong>
               </p>
@@ -281,7 +281,9 @@ function BuybacksTab({ items, busyKey, onUpdated, setError }) {
                 ) : null}
               </p>
               {r.offerPoints != null && (
-                <p><strong>Báo giá:</strong> <span className="ok-text">{r.offerPoints} Điểm Xanh</span></p>
+                <p>
+                  <strong>Báo giá:</strong> <span className="ok-text">{formatPoints(r.offerPoints)} Điểm Xanh</span> ({formatMoney(r.offerPoints * POINT_VALUE)})
+                </p>
               )}
               {r.cancelReason && <p className="muted">Lý do: {r.cancelReason}</p>}
               <MediaThumbs items={r.photos} prefix="Ảnh thu mua" />
@@ -300,12 +302,13 @@ function BuybacksTab({ items, busyKey, onUpdated, setError }) {
                       type="number"
                       min={1}
                       className="input admin-points"
-                      placeholder="Điểm đề xuất"
+                      placeholder="Điểm (100 = 1.000đ)"
                       aria-label={`Điểm đề xuất cho ${r.code}`}
                       disabled={busy}
                       value={offers[r.id] ?? ''}
                       onChange={(e) => setOffers((cur) => ({ ...cur, [r.id]: e.target.value }))}
                     />
+                    <span className="small muted">= {formatMoney(Math.max(0, Math.trunc(Number(offers[r.id]) || 0)) * POINT_VALUE)}</span>
                     <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => transition(r, S.QUOTED)}>
                       Gửi báo giá
                     </button>
@@ -368,7 +371,7 @@ function ReviewsTab({ items, busyKey, onUpdated, setError }) {
     <div className="admin-list">
       {items.map((rev) => {
         const busy = busyKey === `rev:${rev.id}`;
-        const pointsPreview = rev.images?.length ? 3 : 2;
+        const pointsPreview = calcContentPoints(rev.body, rev.images);
         return (
           <article key={rev.id} className="panel admin-row">
             <div className="admin-row__head">
@@ -378,7 +381,7 @@ function ReviewsTab({ items, busyKey, onUpdated, setError }) {
               </div>
               <span className={`status-pill${rev.status === 'rejected' ? ' closed' : ''}`}>
                 {REVIEW_STATUS_LABEL[rev.status] || rev.status}
-                {rev.status === 'approved' && rev.pointsAwarded ? ` (+${rev.pointsAwarded} điểm)` : ''}
+                {rev.status === 'approved' && rev.pointsAwarded ? ` (+${formatPoints(rev.pointsAwarded)} điểm)` : ''}
               </span>
             </div>
 
@@ -387,6 +390,7 @@ function ReviewsTab({ items, busyKey, onUpdated, setError }) {
                 <strong>{rev.displayName}</strong>
                 {rev.username ? ` (@${rev.username})` : ''} · {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)} ({rev.rating}/5)
                 {rev.verifiedBuyer && <> · <span className="badge badge--new">Đã mua tại Soil Sách</span></>}
+                {rev.helpfulCount > 0 && ` · ${rev.helpfulCount} hữu ích`}
               </p>
               <p>{rev.body}</p>
               <MediaThumbs items={rev.images} prefix="Ảnh đánh giá" />
@@ -395,7 +399,7 @@ function ReviewsTab({ items, busyKey, onUpdated, setError }) {
             {rev.status === 'pending' && (
               <div className="admin-actions">
                 <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => moderate(rev, 'approved')}>
-                  Duyệt (+{pointsPreview} điểm)
+                  Duyệt (+{formatPoints(pointsPreview)} điểm)
                 </button>
                 <button type="button" className="btn btn--small" disabled={busy} onClick={() => moderate(rev, 'rejected')}>
                   Từ chối
@@ -425,6 +429,7 @@ function CommunityTab({ items, busyKey, onUpdated, setError }) {
     <div className="admin-list">
       {items.map((p) => {
         const busy = busyKey === `post:${p.id}`;
+        const pointsPreview = p.status === 'pending' && !p.pointsAwarded ? calcContentPoints(p.body, p.images) : 0;
         return (
           <article key={p.id} className="panel admin-row">
             <div className="admin-row__head">
@@ -432,6 +437,7 @@ function CommunityTab({ items, busyKey, onUpdated, setError }) {
                 <TypeTag type={p.type} />
                 <PostStatusBadge status={p.status} showPublished />
                 {p.pinned && <span className="badge badge--new">Đã ghim</span>}
+                {p.pointsAwarded > 0 && <span className="badge badge--new">Đã cộng +{formatPoints(p.pointsAwarded)} điểm</span>}
                 {p.author?.isOfficial && <span className="role-tag role-tag--official">Soil Sách</span>}
                 <span className="small muted">
                   {p.author?.displayName} {p.author?.username ? `(@${p.author.username})` : ''} · {formatDate(p.createdAt, true)}{p.updatedAt ? ' · đã sửa' : ''}
@@ -458,7 +464,7 @@ function CommunityTab({ items, busyKey, onUpdated, setError }) {
               {p.status === 'pending' && (
                 <>
                   <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => moderate(p, { status: 'published' })}>
-                    Duyệt đăng
+                    {pointsPreview > 0 ? `Duyệt đăng (+${formatPoints(pointsPreview)} điểm)` : 'Duyệt đăng'}
                   </button>
                   <button type="button" className="btn btn--small" disabled={busy} onClick={() => moderate(p, { status: 'hidden' })}>
                     Từ chối / Ẩn

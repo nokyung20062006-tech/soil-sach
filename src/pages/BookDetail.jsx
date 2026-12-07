@@ -30,6 +30,8 @@ export default function BookDetail() {
   const { user, requireLogin, toggleFavorite } = useAuth();
   const [reviewing, setReviewing] = useState(false);
   const [reviewSent, setReviewSent] = useState(false);
+  const [helpfulBusyId, setHelpfulBusyId] = useState('');
+  const [helpfulErrors, setHelpfulErrors] = useState({});
   const navigate = useNavigate();
   const [toast, setToast] = useState(null);
   const [active, setActive] = useState(0);
@@ -39,8 +41,13 @@ export default function BookDetail() {
     setToast(null);
     setReviewing(false);
     setReviewSent(false);
-    let cancelled = false;
+    setHelpfulBusyId('');
+    setHelpfulErrors({});
     setLiveDetail(null);
+  }, [slug]);
+
+  useEffect(() => {
+    let cancelled = false;
     api(`/api/books/${encodeURIComponent(slug)}`)
       .then((data) => {
         if (!cancelled && data?.book) setLiveDetail({ slug, ...data });
@@ -49,7 +56,7 @@ export default function BookDetail() {
         if (!cancelled && err?.status === 404) setLiveDetail({ slug, notFound: true });
       });
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, user?.id]);
 
   const reloadBook = useCallback(() => {
     api(`/api/books/${encodeURIComponent(slug)}`)
@@ -86,6 +93,40 @@ export default function BookDetail() {
   const buyNow = () => {
     cart.add(book);
     navigate('/thanh-toan');
+  };
+
+  const voteHelpful = async (r) => {
+    if (!user) {
+      requireLogin();
+      return;
+    }
+    if (helpfulBusyId === r.id || r.helpfulByMe || user.id === r.userId) return;
+    setHelpfulBusyId(r.id);
+    setHelpfulErrors((cur) => ({ ...cur, [r.id]: '' }));
+    try {
+      const res = await api(`/api/reviews/${encodeURIComponent(r.id)}/helpful`, { method: 'POST' });
+      setLiveDetail((prev) =>
+        prev?.slug === slug
+          ? {
+              ...prev,
+              reviews: (prev.reviews || []).map((x) =>
+                x.id === r.id
+                  ? {
+                      ...x,
+                      helpfulByMe: Boolean(res?.helpful ?? true),
+                      helpfulCount: Number(res?.helpfulCount ?? (x.helpfulCount || 0) + 1),
+                    }
+                  : x
+              ),
+            }
+          : prev
+      );
+      reloadBook();
+    } catch (err) {
+      setHelpfulErrors((cur) => ({ ...cur, [r.id]: err?.message || 'Không thể đánh dấu hữu ích.' }));
+    } finally {
+      setHelpfulBusyId('');
+    }
   };
 
   const details = [
@@ -229,12 +270,37 @@ export default function BookDetail() {
                     ))}
                   </div>
                 )}
+                {r.status === 'approved' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+                    {user?.id === r.userId ? (
+                      r.helpfulCount > 0 && (
+                        <span className="small muted">{r.helpfulCount} người thấy hữu ích</span>
+                      )
+                    ) : r.helpfulByMe ? (
+                      <button type="button" className="helpful-btn on" disabled>
+                        Đã thấy hữu ích ({r.helpfulCount ?? 0})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="helpful-btn"
+                        disabled={helpfulBusyId === r.id}
+                        onClick={() => voteHelpful(r)}
+                      >
+                        Hữu ích{r.helpfulCount > 0 ? ` (${r.helpfulCount})` : ''}
+                      </button>
+                    )}
+                    {helpfulErrors[r.id] && (
+                      <span className="field__error" role="alert" style={{ margin: 0 }}>{helpfulErrors[r.id]}</span>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
         )}
         {reviewSent ? (
-          <p className="ok-text" role="status">Cảm ơn bạn! Đánh giá đang chờ Soil Sách duyệt, Điểm Xanh sẽ được cộng sau khi duyệt.</p>
+          <p className="ok-text" role="status">Cảm ơn bạn! Đánh giá đang chờ Soil Sách duyệt. Điểm Xanh (nếu đủ điều kiện) sẽ được cộng sau khi duyệt.</p>
         ) : reviewing && user ? (
           <ReviewForm
             book={book}

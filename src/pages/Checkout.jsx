@@ -4,7 +4,7 @@ import { BookImage, ConditionBadge, Icon } from '../components/ui.jsx';
 import { refreshBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
 import { SHIPPING_FEE } from '../lib/constants.js';
-import { formatMoney } from '../lib/format.js';
+import { formatMoney, formatPoints } from '../lib/format.js';
 import { PAYMENT_METHODS, createOrder, isValidPhone } from '../lib/orders.js';
 import { POINT_VALUE, maxPointsFor, pointsBalance, useAuth } from '../lib/auth.jsx';
 
@@ -269,16 +269,33 @@ export default function Checkout() {
           {user ? (
             <section className="panel points-box">
               <h2 style={{ margin: 0 }}>Sử dụng Điểm Xanh</h2>
-              <p style={{ margin: 0 }}>Bạn đang có <strong>{balance} Điểm Xanh</strong>. <span className="muted small">1 Điểm Xanh = {formatMoney(POINT_VALUE)}.</span></p>
+              <p style={{ margin: 0 }}>
+                Bạn đang có <strong>{formatPoints(balance)} Điểm Xanh</strong>.{' '}
+                <span className="muted small">100 Điểm Xanh = 1.000đ (1 điểm = {formatMoney(POINT_VALUE)}).</span>
+              </p>
               <div className="points-row">
                 <label htmlFor="points" className="small">Số điểm dùng</label>
-                <input id="points" className="input" type="number" inputMode="numeric" min={0} max={maxPoints} value={pointsInput}
+                <input id="points" className="input" type="number" inputMode="numeric" min={0} max={maxPoints} step={1} value={pointsInput}
                   onChange={(e) => setPointsInput(e.target.value)} onBlur={() => setPointsInput(pointsUsed ? String(pointsUsed) : '')} disabled={!maxPoints} />
                 <button type="button" className="btn btn--small" onClick={() => setPointsInput(String(maxPoints))} disabled={!maxPoints}>Sử dụng tối đa</button>
+                {pointsUsed > 0 && (
+                  <button type="button" className="btn btn--small" onClick={() => setPointsInput('')}>Đặt lại</button>
+                )}
               </div>
+              <input
+                type="range"
+                className="points-slider"
+                min={0}
+                max={maxPoints}
+                step={1}
+                value={pointsUsed}
+                onChange={(e) => setPointsInput(e.target.value)}
+                disabled={!maxPoints}
+                aria-label="Chọn nhanh Điểm Xanh"
+              />
               <p className="small muted" style={{ margin: 0 }}>
-                Tối đa {maxPoints} điểm cho đơn này (20% tiền sách, không tính phí vận chuyển).
-                {pointsUsed > 0 && <> Giảm <strong className="ok-text">{formatMoney(pointsUsed * POINT_VALUE)}</strong> · còn lại {balance - pointsUsed} điểm.</>}
+                Tối đa {formatPoints(maxPoints)} điểm cho đơn này (20% tiền sách, không tính phí vận chuyển).
+                {pointsUsed > 0 && <> Giảm <strong className="ok-text">{formatMoney(pointsUsed * POINT_VALUE)}</strong> · còn lại {formatPoints(balance - pointsUsed)} điểm.</>}
               </p>
             </section>
           ) : (

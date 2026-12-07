@@ -8,6 +8,7 @@ import { refreshBooks } from '../lib/books.js';
 import { refreshCommunity } from '../lib/community.js';
 import { resetDemoData } from '../lib/orders.js';
 import { pointsBalance, useAuth } from '../lib/auth.jsx';
+import { formatPoints } from '../lib/format.js';
 import LoginModal from './LoginModal.jsx';
 
 // Biểu tượng người: chưa đăng nhập → modal; đã đăng nhập → ảnh đại diện + menu (docs/product.md mục 3).
@@ -58,7 +59,7 @@ function AccountMenu() {
           {ACCOUNT_LINKS.map(([k, label]) => (
             <Link key={k} to={`/tai-khoan/${k}`}>
               {label}
-              {k === 'diem-xanh' && <span className="points-pill">{pointsBalance(user)}</span>}
+              {k === 'diem-xanh' && <span className="points-pill">{formatPoints(pointsBalance(user))}</span>}
             </Link>
           ))}
           {user.role === 'admin' && <Link to="/quan-tri">Quản trị</Link>}

@@ -4,7 +4,7 @@ import { DemoTag, Icon, RichText } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
-import { formatDate } from '../lib/format.js';
+import { formatDate, formatPoints } from '../lib/format.js';
 import {
   BUYBACK_STATUS, DELIVERY_METHODS, STATUS_HELP, actBuyback, clearDraft, createBuyback, deliveryLabel,
   fetchBuybacks, loadDraft, saveDraft, uploadBuybackPhoto,
@@ -535,7 +535,7 @@ export function BuybackRequests({ syncTick = 0 }) {
                 )}
 
                 {r.offerPoints != null && (
-                  <p style={{ margin: '10px 0 0' }}>Đề xuất thu mua: <strong className="ok-text">{r.offerPoints} Điểm Xanh</strong></p>
+                  <p style={{ margin: '10px 0 0' }}>Đề xuất thu mua: <strong className="ok-text">{formatPoints(r.offerPoints)} Điểm Xanh</strong></p>
                 )}
 
                 {r.status === S.QUOTED && (

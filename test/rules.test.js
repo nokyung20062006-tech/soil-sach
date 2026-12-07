@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SHIPPING_FEE } from '../shared/constants.js';
+import { CONDITIONS, SHIPPING_FEE } from '../shared/constants.js';
 import { contentRuleError, isValidPhone, normalize } from '../shared/rules.js';
 
 test('SHIPPING_FEE giữ nguyên 25.000đ', () => {
@@ -29,4 +29,10 @@ test('normalize bỏ dấu tiếng Việt, xử lý đ/Đ và chữ thường', 
   assert.equal(normalize('Đất Rừng Phương Nam'), 'dat rung phuong nam');
   assert.equal(normalize('  Kiêu hãnh và định kiến  '), 'kieu hanh va dinh kien');
   assert.equal(normalize(''), '');
+});
+
+test('CONDITIONS giữ đúng thứ tự và mô tả Khá/Cũ đã đồng bộ', () => {
+  assert.deepEqual(CONDITIONS.map((c) => c.name), ['Như mới', 'Tốt', 'Khá', 'Cũ']);
+  assert.equal(CONDITIONS.find((c) => c.name === 'Khá')?.meaning, 'Nhiều dấu hiệu sử dụng nhưng vẫn đọc được');
+  assert.equal(CONDITIONS.find((c) => c.name === 'Cũ')?.meaning, 'Lỗi nhìn rõ: ố vàng, gạch chân, trầy bìa');
 });

@@ -52,8 +52,8 @@ Nền Paper Cream với card Soft Sand.
 | :---- | :---- | :---- |
 | Như mới | ●●●● | Gần như không có lỗi đáng kể |
 | Tốt | ●●●○ | Dấu hiệu sử dụng nhẹ, hơi ố hoặc xước nhẹ |
-| Khá | ●●○○ | Lỗi nhìn rõ: ố vàng, gạch chân, trầy bìa |
-| Cũ | ●○○○ | Nhiều dấu hiệu sử dụng nhưng vẫn đọc được |
+| Khá | ●●○○ | Nhiều dấu hiệu sử dụng nhưng vẫn đọc được |
+| Cũ | ●○○○ | Lỗi nhìn rõ: ố vàng, gạch chân, trầy bìa |
 
 Bốn mức và định nghĩa này dùng lại nguyên văn ở Giỏ hàng và Điều khoản.
 

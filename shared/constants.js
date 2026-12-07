@@ -25,8 +25,8 @@ export const categoryBySlug = (slug) => CATEGORIES.find((c) => c.slug === slug);
 export const CONDITIONS = [
   { name: 'Như mới', icon: '●●●●', meaning: 'Gần như không có lỗi đáng kể' },
   { name: 'Tốt', icon: '●●●○', meaning: 'Dấu hiệu sử dụng nhẹ, hơi ố hoặc xước nhẹ' },
-  { name: 'Khá', icon: '●●○○', meaning: 'Lỗi nhìn rõ: ố vàng, gạch chân, trầy bìa' },
-  { name: 'Cũ', icon: '●○○○', meaning: 'Nhiều dấu hiệu sử dụng nhưng vẫn đọc được' },
+  { name: 'Khá', icon: '●●○○', meaning: 'Nhiều dấu hiệu sử dụng nhưng vẫn đọc được' },
+  { name: 'Cũ', icon: '●○○○', meaning: 'Lỗi nhìn rõ: ố vàng, gạch chân, trầy bìa' },
 ];
 
 export const conditionInfo = (name) => CONDITIONS.find((c) => c.name === name);

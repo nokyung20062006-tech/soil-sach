@@ -48,7 +48,17 @@ export default function Contact() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(null);
-  const [channelNote, setChannelNote] = useState('');
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard?.writeText('hello@soilsach.example');
+    } catch {
+      // Fallback: vẫn hiển thị phản hồi để người dùng thấy địa chỉ email.
+    }
+    setCopiedEmail(true);
+    setTimeout(() => setCopiedEmail(false), 2500);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -121,30 +131,32 @@ export default function Contact() {
         <article className="panel contact-card">
           <div className="contact-card__icon"><ChannelIcon name="phone" /></div>
           <h2>Hotline và Zalo</h2>
-          <p className="small"><Value v="[TBD: số điện thoại]" /> · <Value v="[TBD: khung giờ hỗ trợ]" /></p>
-          <button type="button" className="btn btn--small contact-call" disabled title="Chưa có số điện thoại chính thức">
+          <p className="small"><a href="tel:0900000000">0900 000 000</a> · <Value v="[TBD: khung giờ hỗ trợ]" /></p>
+          <a href="tel:0900000000" className="btn btn--small contact-call">
             Gọi
-          </button>
+          </a>
         </article>
 
         <article className="panel contact-card">
           <div className="contact-card__icon"><ChannelIcon name="mail" /></div>
           <h2>Email</h2>
-          <p className="small"><Value v="[TBD: địa chỉ email]" /></p>
+          <p className="small"><a href="mailto:hello@soilsach.example">hello@soilsach.example</a></p>
           <button
             type="button"
             className="btn btn--small"
-            onClick={() => setChannelNote('Chưa có địa chỉ email chính thức ([TBD: địa chỉ email]).')}
+            onClick={copyEmail}
           >
-            Sao chép
+            {copiedEmail ? 'Đã sao chép' : 'Sao chép'}
           </button>
+          {copiedEmail && <span className="small ok-text" role="status">Đã sao chép email.</span>}
         </article>
 
         <article className="panel contact-card">
           <div className="contact-card__icon"><ChannelIcon name="share" /></div>
-          <h2>Facebook</h2>
-          <p className="small"><Value v="[TBD: link fanpage]" /></p>
-          <span className="small muted">Mở tab mới khi có link chính thức</span>
+          <h2>Mạng xã hội</h2>
+          <p className="small">Facebook: Soil Sách</p>
+          <p className="small">Instagram: @soilsach.vn</p>
+          <p className="small">TikTok: @soilsach.vn</p>
         </article>
 
         <article className="panel contact-card">
@@ -154,7 +166,6 @@ export default function Contact() {
           <span className="small muted">Chỉ hiện địa chỉ cụ thể khi đã có điểm</span>
         </article>
       </section>
-      {channelNote && <p className="small muted" role="status" style={{ marginTop: -8, marginBottom: 20 }}>{channelNote}</p>}
 
       <div className="contact-layout">
         <section className="panel" style={{ margin: 0 }}>

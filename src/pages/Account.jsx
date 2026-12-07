@@ -163,7 +163,7 @@ function Profile({ setDirty }) {
         <textarea id="p-bio" className="input" rows={2} maxLength={150} value={form.bio} onChange={(e) => set('bio', e.target.value)} />
         <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{form.bio.length}/150</p>
       </div>
-      <fieldset className="filter-group" style={{ borderTop: 'none', paddingTop: 4 }}>
+      <fieldset className="filter-group filter-group--plain">
         <legend>Thể loại yêu thích (tối đa 3)</legend>
         <div className="chips">
           {CATEGORIES.map((c) => {

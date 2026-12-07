@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CATEGORIES } from '../lib/constants.js';
 import { useCart } from '../lib/cart.jsx';
-import { Avatar, Icon, Value } from './ui.jsx';
+import { Avatar, Icon } from './ui.jsx';
 import { api } from '../lib/api.js';
 import { refreshBooks } from '../lib/books.js';
 import { refreshCommunity } from '../lib/community.js';
@@ -167,8 +167,11 @@ function Footer() {
           <div>
             <div className="footer__brand">Soil Sách</div>
             <p style={{ margin: '4px 0 16px', opacity: 0.85 }}>Sách cũ, chuyện mới.</p>
+            <p className="small" style={{ opacity: 0.85, margin: '0 0 4px' }}>
+              Email: <a href="mailto:hello@soilsach.example">hello@soilsach.example</a>
+            </p>
             <p className="small" style={{ opacity: 0.85, margin: 0 }}>
-              Liên hệ: <Value v="[TBD: email, Zalo, hotline]" />
+              Hotline: <a href="tel:0900000000">0900 000 000</a>
             </p>
           </div>
           <div>
@@ -193,7 +196,9 @@ function Footer() {
             <h4>Thông tin</h4>
             <ul>
               <li><Link to="/dieu-khoan">Điều khoản và Điều kiện</Link></li>
-              <li>Mạng xã hội: <Value v="[TBD: link Facebook, TikTok]" /></li>
+              <li>Facebook: Soil Sách</li>
+              <li>Instagram: @soilsach.vn</li>
+              <li>TikTok: @soilsach.vn</li>
             </ul>
           </div>
         </div>

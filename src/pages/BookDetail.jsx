@@ -155,7 +155,7 @@ export default function BookDetail() {
           </div>
 
           {sold ? (
-            <p style={{ marginTop: 20 }}><SoldBadge /> <span className="muted small">Cuốn này đã có người đọc tiếp theo.</span></p>
+            <p style={{ marginTop: 20 }}><SoldBadge />
           ) : (
             <>
               <p className="stock" style={{ marginTop: 16, fontWeight: 600 }}>Còn 1 cuốn duy nhất</p>

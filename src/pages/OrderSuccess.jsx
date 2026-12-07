@@ -92,7 +92,7 @@ export default function OrderSuccess() {
           <div><dt>Người nhận</dt><dd>{r.name}</dd></div>
           <div><dt>Số điện thoại</dt><dd>{r.phone}</dd></div>
           <div><dt>Địa chỉ giao hàng</dt><dd>{fullAddress(r)}</dd></div>
-          <div><dt>Phương thức thanh toán</dt><dd>{paymentLabel(order.payment)} <DemoTag /></dd></div>
+          <div><dt>Phương thức thanh toán</dt><dd>{paymentLabel(order.payment)}</dd></div>
           <div><dt>Trạng thái đơn hàng</dt><dd><strong className="ok-text">{orderStatusLabel(order)}</strong></dd></div>
         </dl>
         <OrderItems order={order} />

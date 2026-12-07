@@ -16,7 +16,7 @@ soil-sach/
 │   └── deploy.yml
 ├── docs/
 │   ├── specs/01-cloudflare-workers-architecture.md
-│   ├── tickets/T01.md .. T09.md
+│   ├── tickets/T01.md .. T10.md
 │   ├── progress.md
 │   └── onboarding-cloudflare.md
 ├── migrations/
@@ -57,11 +57,13 @@ soil-sach/
 │   ├── orders.test.js
 │   ├── buybacks-reviews.test.js
 │   ├── community.test.js
-│   └── sync-admin-public.test.js
+│   ├── sync-admin-public.test.js
+│   └── admin-ui.test.js
 ├── src/
 │   ├── lib/api.js
 │   ├── lib/sync.js
 │   └── pages/
+│       ├── Admin.jsx
 │       ├── Contact.jsx
 │       └── PublicProfile.jsx
 ├── wrangler.jsonc
@@ -349,7 +351,7 @@ CREATE TABLE IF NOT EXISTS sync_markers (
 - Buybacks & Reviews: `GET /api/buybacks`, `POST /api/buybacks`, `PATCH /api/buybacks/:id`, `POST /api/reviews` (giới hạn 1 đánh giá/cuốn/user; nhãn `"Đã mua tại Soil Sách"` kiểm đúng `sku` cuốn sách đó trong đơn hoàn tất)
 - Community: `GET /api/community/posts`, `GET /api/community/posts/:id`, `POST /api/community/posts`, `PATCH /api/community/posts/:id`, `DELETE /api/community/posts/:id`, `POST /api/community/posts/:id/like`, `POST /api/community/posts/:id/comments`, `POST /api/community/comments/:id/like` (kiểm `contentRuleError` ở cả server & client)
 - Contact & Media: `POST /api/contact` (form `/lien-he` dùng 1 ô `"Email hoặc SĐT"`), `POST /api/uploads`, `GET /api/media/*`
-- Admin & Demo: chưa làm UI trang `/quan-tri`, giữ API `/api/admin/*` (`role='admin'`) và `/api/demo/*` (chỉ bật khi `ALLOW_DEMO_TOOLS === 'true'`, không bật trên production) dùng chung state machine duyệt đơn, thu mua, đánh giá, cộng đồng, reset demo.
+- Admin & Demo: trang `/quan-tri` + API `/api/admin/*` (`role='admin'`: `GET` danh sách đơn hàng, thu mua, đánh giá, bài viết cộng đồng, liên hệ + `POST`/`PATCH` duyệt đơn, thu mua, đánh giá, cộng đồng, liên hệ) và `/api/demo/*` (chỉ bật khi `ALLOW_DEMO_TOOLS === 'true'`, không bật trên production) dùng chung state machine.
 
 ## 7. Realtime tối giản (`ponytail`)
 - Dùng Conditional Polling `GET /api/sync` (đọc 5 dòng `sync_markers`, trả `ETag` -> `304 Not Modified`), hook `usePollSync` poll 15s khi tab active (`!document.hidden`), sync lại khi quay lại tab. Dễ nâng cấp lên Durable Objects WebSocket nếu lưu lượng tăng.
@@ -361,7 +363,7 @@ CREATE TABLE IF NOT EXISTS sync_markers (
 - Coder hàng ngày: dev offline local trên Windows bằng `npm run dev`; mở PR chạy `ci.yml` (`lint`, `test`, `build`, local D1 migrate, `wrangler deploy --dry-run`); merge `main` chạy `deploy.yml` (`wrangler d1 migrations apply DB --remote` + `wrangler deploy` + verify `/api/health`).
 
 ## 9. Acceptance Criteria tổng thể
-1. Toàn bộ 9 vertical slice (`T01`–`T09`) chạy thông trên Windows PowerShell (`npm run lint`, `npm test`, `npm run build`, `npm run preview:worker`).
+1. Toàn bộ 10 vertical slice (`T01`–`T10`) chạy thông trên Windows PowerShell (`npm run lint`, `npm test`, `npm run build`, `npm run preview:worker`).
 2. Dữ liệu sách, đơn hàng, thu mua, tài khoản, Điểm Xanh, cộng đồng, đánh giá và liên hệ lưu bền vững trên D1; ảnh lưu trên R2 và kiểm tra magic bytes + phân quyền `buybacks/*`.
 3. Cơ chế chống double-buy nguyên tử (`env.DB.batch` + `CHECK (available IN (0, 1))`) đảm bảo mỗi cuốn chỉ bán tối đa 1 lần; tranh chấp đồng thời trả `409 Conflict` và rollback sạch `points_balance`.
 4. Auth chỉ dùng Google OAuth 2.0 PKCE S256 (`HttpOnly` HMAC cookie, cấp `role='admin'` qua `ADMIN_EMAILS`); `POST /api/auth/demo` chỉ bật khi dev local với `ALLOW_DEMO_TOOLS='true'` (mặc định production là `'false'`).
@@ -373,4 +375,4 @@ CREATE TABLE IF NOT EXISTS sync_markers (
 1. **Production ngay từ đầu:** Đặt `ALLOW_DEMO_TOOLS = "false"` trong `wrangler.jsonc` `[vars]` (chỉ `.dev.vars.example` hướng dẫn đặt `"true"` khi dev local cần Demo). Không bật nút Reset Demo hay Demo tools trên production.
 2. **Chỉ đăng nhập bằng Google OAuth 2.0:** Bỏ hẳn đăng ký/đăng nhập Email+Mật khẩu, bỏ Quên mật khẩu, bỏ Đổi mật khẩu, bỏ nút Facebook (không dùng PBKDF2 / `password_hash`). Dùng `ADMIN_EMAILS` để cấp `role='admin'` khi email Google khớp; `POST /api/auth/demo` chỉ chạy khi `ALLOW_DEMO_TOOLS === 'true'` lúc dev local.
 3. **Thanh toán:** Giữ mã QR minh họa (COD/VietQR/MoMo) để chạy trọn flow nhưng lưu đơn thật vào D1.
-4. **Quy tắc sản phẩm đã chốt:** Chưa làm trang `/quan-tri` (giữ API `/api/admin/*`); nhãn `"Đã mua tại Soil Sách"` trên PDP kiểm đúng `sku` cuốn đó; giới hạn 1 đánh giá/cuốn/user; form `/lien-he` dùng 1 ô `"Email hoặc SĐT"`; giữ nguyên các `[TBD: ...]` nội dung chưa chốt.
+4. **Quy tắc sản phẩm đã chốt:** Trang `/quan-tri` bảo vệ theo `role='admin'` (ẩn menu với khách/user thường, dùng chung `/api/admin/*`); nhãn `"Đã mua tại Soil Sách"` trên PDP kiểm đúng `sku` cuốn đó; giới hạn 1 đánh giá/cuốn/user; form `/lien-he` dùng 1 ô `"Email hoặc SĐT"`; giữ nguyên các `[TBD: ...]` nội dung chưa chốt.

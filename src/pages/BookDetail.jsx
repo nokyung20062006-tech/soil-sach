@@ -91,8 +91,8 @@ export default function BookDetail() {
     setToast(r === 'exists' ? 'Cuốn này đã có trong giỏ của bạn rồi nhé.' : 'Đã thêm sách vào giỏ hàng của bạn!');
   };
   const buyNow = () => {
-    cart.add(book);
-    navigate('/thanh-toan');
+    if (!book.available) return;
+    navigate(`/thanh-toan?sku=${encodeURIComponent(book.sku)}`);
   };
 
   const voteHelpful = async (r) => {

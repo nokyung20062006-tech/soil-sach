@@ -8,7 +8,20 @@ import { formatMoney, formatPoints } from '../lib/format.js';
 
 // Giỏ hàng – docs/pa.md mục 1.
 export default function Cart() {
-  const { items, count, subtotal, hasSold, remove, removeSold } = useCart();
+  const {
+    items,
+    count,
+    hasSold,
+    selectedCount,
+    selectedSubtotal,
+    availableCount,
+    allAvailableSelected,
+    isSelected,
+    toggleSelect,
+    toggleSelectAll,
+    remove,
+    removeSold,
+  } = useCart();
   const { user, requireLogin } = useAuth();
   const [confirming, setConfirming] = useState(null);
 
@@ -39,53 +52,81 @@ export default function Cart() {
       <p>Bạn đang có {count} cuốn sách trong giỏ hàng.</p>
 
       <div className="cart">
-        <ul className="cart__list">
-          {items.map((b) => (
-            <li key={b.sku} className={`cart-item${b.available ? '' : ' cart-item--sold'}`}>
-              <Link to={`/book/${b.slug}`} className="cart-item__img"><BookImage src={b.cover} title={b.title} /></Link>
-              <div className="cart-item__info">
-                <Link to={`/book/${b.slug}`} className="cart-item__title">{b.title}</Link>
-                <p className="small muted" style={{ margin: '2px 0 8px' }}>{b.author} · {b.sku}</p>
-                <ConditionBadge condition={b.condition} />
-                {b.available ? (
-                  <p className="stock" style={{ margin: '8px 0 0' }}>Còn 1 cuốn duy nhất</p>
-                ) : (
-                  <p className="small" style={{ margin: '8px 0 0' }}><SoldBadge /> Rất tiếc, cuốn này vừa có người nhận mất rồi. Vui lòng xóa khỏi giỏ để tiếp tục.</p>
-                )}
-              </div>
-              <div className="cart-item__side">
-                <span className="price">{formatMoney(b.price)}</span>
-                <span className="price-old">{formatMoney(b.coverPrice)}</span>
-                <button className="link-btn small" onClick={() => setConfirming(b)}>Xóa</button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div>
+          <div className="cart__toolbar">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={allAvailableSelected}
+                disabled={!availableCount}
+                onChange={toggleSelectAll}
+              />
+              <span>Chọn tất cả ({availableCount})</span>
+            </label>
+            {hasSold && (
+              <button type="button" className="btn btn--small" onClick={removeSold}>
+                Xóa các sách đã bán
+              </button>
+            )}
+          </div>
+          <ul className="cart__list">
+            {items.map((b) => (
+              <li key={b.sku} className={`cart-item${b.available ? '' : ' cart-item--sold'}`}>
+                <input
+                  type="checkbox"
+                  className="cart-item__check"
+                  checked={isSelected(b.sku)}
+                  disabled={!b.available}
+                  onChange={() => toggleSelect(b.sku)}
+                  aria-label={`Chọn ${b.title}`}
+                />
+                <Link to={`/book/${b.slug}`} className="cart-item__img"><BookImage src={b.cover} title={b.title} /></Link>
+                <div className="cart-item__info">
+                  <Link to={`/book/${b.slug}`} className="cart-item__title">{b.title}</Link>
+                  <p className="small muted" style={{ margin: '2px 0 8px' }}>{b.author} · {b.sku}</p>
+                  <ConditionBadge condition={b.condition} />
+                  {b.available ? (
+                    <p className="stock" style={{ margin: '8px 0 0' }}>Còn 1 cuốn duy nhất</p>
+                  ) : (
+                    <p className="small" style={{ margin: '8px 0 0' }}><SoldBadge /> Rất tiếc, cuốn này vừa có người nhận mất rồi. Vui lòng xóa khỏi giỏ để tiếp tục.</p>
+                  )}
+                </div>
+                <div className="cart-item__side">
+                  <span className="price">{formatMoney(b.price)}</span>
+                  <span className="price-old">{formatMoney(b.coverPrice)}</span>
+                  <button className="link-btn small" onClick={() => setConfirming(b)}>Xóa</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         <aside className="cart__summary">
           <h2 style={{ fontSize: '1.3rem' }}>Tóm tắt đơn hàng</h2>
           <dl>
-            <div><dt>Tạm tính</dt><dd>{formatMoney(subtotal)}</dd></div>
+            <div><dt>Đã chọn</dt><dd>{selectedCount} cuốn</dd></div>
+            <div><dt>Tạm tính</dt><dd>{formatMoney(selectedSubtotal)}</dd></div>
             <div><dt>Phí vận chuyển</dt><dd className="muted">Tính ở bước thanh toán</dd></div>
-            <div className="total"><dt>Tổng tiền hàng</dt><dd>{formatMoney(subtotal)}</dd></div>
+            <div className="total"><dt>Tổng tiền hàng</dt><dd>{formatMoney(selectedSubtotal)}</dd></div>
           </dl>
           {user ? (
             <p className="small muted">Bạn đang có <strong className="ok-text">{formatPoints(pointsBalance(user))} Điểm Xanh</strong>, dùng được ở bước Thanh toán.</p>
           ) : (
             <p className="small muted"><button className="link-btn" onClick={() => requireLogin()}>Đăng nhập để dùng Điểm Xanh</button></p>
           )}
-          {hasSold ? (
+          {selectedCount === 0 ? (
             <>
               <p className="field__error" role="alert" style={{ marginBottom: 10 }}>
-                Giỏ hàng có sách đã bán. Vui lòng xóa sách đã bán trước khi thanh toán.
+                {!availableCount && hasSold
+                  ? 'Giỏ hàng hiện chỉ còn sách đã bán. Vui lòng xóa sách đã bán trước khi tiếp tục.'
+                  : 'Vui lòng chọn ít nhất 1 cuốn sách để thanh toán.'}
               </p>
-              <button type="button" className="btn btn--block" onClick={removeSold} style={{ marginBottom: 10 }}>
-                Xóa các sách đã bán
+              <button type="button" className="btn btn--primary btn--block" disabled>
+                Tiến hành thanh toán (0)
               </button>
-              <button className="btn btn--primary btn--block" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>Tiến hành thanh toán</button>
             </>
           ) : (
-            <Link className="btn btn--primary btn--block" to="/thanh-toan">Tiến hành thanh toán</Link>
+            <Link className="btn btn--primary btn--block" to="/thanh-toan">Tiến hành thanh toán ({selectedCount})</Link>
           )}
           <Link className="btn btn--block" to="/tat-ca-sach" style={{ marginTop: 10 }}>Tiếp tục mua sắm</Link>
         </aside>

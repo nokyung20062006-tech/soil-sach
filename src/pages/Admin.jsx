@@ -1128,11 +1128,6 @@ function StatsTab({ stats, days, onChangeDays, onNavigateTab }) {
           </ul>
         </article>
       </div>
-
-      <aside className="stats-note small muted">
-        <strong>Ghi chú phạm vi dữ liệu:</strong> Toàn bộ số liệu trên được tổng hợp trực tiếp từ D1. Các chỉ số hành vi và
-        quảng cáo như lượt xem trang (traffic), lượt thêm vào giỏ, tỷ lệ chuyển đổi (CR) và chi phí quảng cáo chưa được thu thập trong hệ thống.
-      </aside>
     </div>
   );
 }

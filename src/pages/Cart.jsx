@@ -93,7 +93,7 @@ export default function Cart() {
                 </div>
                 <div className="cart-item__side">
                   <span className="price">{formatMoney(b.price)}</span>
-                  <span className="price-old">{formatMoney(b.coverPrice)}</span>
+                  {b.coverPrice > b.price && <span className="price-old">{formatMoney(b.coverPrice)}</span>}
                   <button className="link-btn small" onClick={() => setConfirming(b)}>Xóa</button>
                 </div>
               </li>

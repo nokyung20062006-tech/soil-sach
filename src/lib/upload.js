@@ -88,6 +88,7 @@ export async function uploadImages(
   files,
   {
     scope,
+    sku,
     maxBytes = 5 * 1024 * 1024,
     maxInputBytes = MAX_INPUT_IMAGE_BYTES,
     allowedTypes,
@@ -128,6 +129,7 @@ export async function uploadImages(
     }
     const fd = new FormData();
     fd.append('scope', scope);
+    if (sku) fd.append('sku', sku);
     fd.append('file', compressed);
     const res = await api('/api/uploads', { method: 'POST', body: fd, timeoutMs });
     onEach?.(res.url);

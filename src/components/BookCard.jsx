@@ -24,7 +24,7 @@ export default function BookCard({ book }) {
         {book.flaw && !isTbd(book.flaw) && <p className="card__flaw">{book.flaw}</p>}
         <div className="card__price">
           <span className="price">{formatMoney(book.price)}</span>
-          <span className="price-old">{formatMoney(book.coverPrice)}</span>
+          {book.coverPrice > book.price && <span className="price-old">{formatMoney(book.coverPrice)}</span>}
           {!sold && <span className="stock">Còn 1 cuốn</span>}
         </div>
       </div>

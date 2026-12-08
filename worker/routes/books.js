@@ -71,7 +71,7 @@ booksRoutes.get('/', async (c) => {
     return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
   }
 
-  const res = await c.env.DB.prepare('SELECT rowid AS id, * FROM books ORDER BY rowid ASC').all();
+  const res = await c.env.DB.prepare('SELECT rowid AS id, * FROM books WHERE hidden = 0 ORDER BY rowid ASC').all();
   let books = (res?.results || []).map(mapBookRow);
 
   const catParam = (c.req.query('category') || '').trim();
@@ -103,7 +103,7 @@ booksRoutes.get('/:slug', async (c) => {
 
   const slug = c.req.param('slug');
   const row = await c.env.DB
-    .prepare('SELECT rowid AS id, * FROM books WHERE slug = ? OR sku = ? LIMIT 1')
+    .prepare('SELECT rowid AS id, * FROM books WHERE (slug = ? OR sku = ?) AND hidden = 0 LIMIT 1')
     .bind(slug, slug)
     .first();
 

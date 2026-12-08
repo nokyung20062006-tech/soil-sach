@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { BUYBACK_STATUS, POINT_LIFETIME_MONTHS } from '../../shared/constants.js';
-import { calcContentPoints } from '../../shared/rules.js';
-import { bumpSyncStmts, nowIso, parseJson } from '../lib/db.js';
+import { BUYBACK_STATUS, CATEGORIES, CONDITIONS, POINT_LIFETIME_MONTHS } from '../../shared/constants.js';
+import { calcContentPoints, normalize, slugify } from '../../shared/rules.js';
+import { bumpSyncStmts, nextCounter, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAdmin } from '../lib/session.js';
+import { mapBookRow } from './books.js';
 import { mapBuybackRow, transitionBuybackStatus } from './buybacks.js';
 import { POST_SELECT_SQL, loadMappedPost, mapPostRow } from './community.js';
 import { ORDER_STATUS_KEYS, fetchItemsByOrderCodes, mapOrderRow } from './orders.js';
@@ -430,4 +431,237 @@ adminRoutes.patch('/contact/:id', async (c) => {
   return c.json({ contact: mapContactRow(updated) });
 });
 
+// ---- Kho sách (T18): không có DELETE, chỉ ẩn/hiện (hidden) và đánh dấu ĐÃ BÁN (available) ----
+const CATEGORY_NAMES = new Set(CATEGORIES.map((c) => c.name));
+const CONDITION_NAMES = new Set(CONDITIONS.map((c) => c.name));
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PHOTO_RE = /^\/api\/media\/books\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\.(jpg|png|webp)$|^\/books\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/;
+const CHECKLIST_VALUES = {
+  yellowing: ['Không', 'Nhẹ', 'Nhiều'],
+  markings: ['Không', 'Có'],
+  coverTear: ['Không', 'Có'],
+  missingPages: ['Không', 'Có'],
+  clearPrint: ['Có', 'Không'],
+};
+// key payload -> [cột D1, độ dài tối đa]
+const BOOK_TEXT = {
+  translator: ['translator', 120], publisher: ['publisher', 120], originalTitle: ['original_title', 160],
+  authorCountry: ['author_country', 80], language: ['language', 60], pages: ['pages', 20], size: ['size', 80],
+  binding: ['binding', 60], flaw: ['flaw', 160], sellerNote: ['seller_note', 1000], priceReason: ['price_reason', 300],
+};
+const ADMIN_BOOK_SELECT = 'SELECT rowid AS id, * FROM books';
+const mapAdminBook = (row) => ({
+  ...mapBookRow(row),
+  hidden: Boolean(row.hidden),
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+const changesOf = (r) => r?.meta?.changes ?? r?.changes ?? 0;
+const vnToday = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+function parseBool(v) {
+  if (v === true || v === 1) return 1;
+  if (v === false || v === 0) return 0;
+  return null;
+}
+
+// Trả { data: { cột: giá trị }, errors } — chỉ kiểm field !== undefined (PATCH); POST kiểm bắt buộc riêng.
+function validateBookPayload(body, create) {
+  const errors = {};
+  const data = {};
+  const has = (k) => body[k] !== undefined;
+  const str = (k, max, required = false) => {
+    if (!has(k)) return undefined;
+    const v = body[k] == null ? '' : body[k];
+    if (typeof v !== 'string') { errors[k] = 'Giá trị không hợp lệ.'; return undefined; }
+    const s = v.trim();
+    if ((required && !s) || s.length > max) { errors[k] = required && !s ? 'Không được để trống.' : `Tối đa ${max} ký tự.`; return undefined; }
+    return s;
+  };
+  const int = (k, min, max, nullable) => {
+    if (!has(k)) return undefined;
+    const v = body[k];
+    if (nullable && (v === null || v === '')) return null;
+    if (!Number.isInteger(v) || v < min || v > max) { errors[k] = `Phải là số nguyên từ ${min} đến ${max}.`; return undefined; }
+    return v;
+  };
+
+  const title = str('title', 160, true);
+  if (title !== undefined) data.title = title;
+  const author = str('author', 120, true);
+  if (author !== undefined) data.author = author;
+  if (has('slug')) {
+    const s = typeof body.slug === 'string' ? body.slug.trim() : null;
+    if (s === null || (s && (s.length > 120 || !SLUG_RE.test(s)))) errors.slug = 'Slug chỉ gồm chữ thường, số và dấu gạch ngang (tối đa 120 ký tự).';
+    else if (s) data.slug = s;
+    else if (!create) errors.slug = 'Slug không được để trống.';
+  }
+  if (has('categories')) {
+    const cats = body.categories;
+    if (!Array.isArray(cats) || !cats.length || cats.some((x) => !CATEGORY_NAMES.has(x))) errors.categories = 'Chọn ít nhất 1 thể loại hợp lệ.';
+    else data.categories_json = JSON.stringify([...new Set(cats)]);
+  }
+  if (has('condition')) {
+    if (!CONDITION_NAMES.has(body.condition)) errors.condition = 'Tình trạng sách không hợp lệ.';
+    else data.condition = body.condition;
+  }
+  const price = int('price', 1, 100000000);
+  if (price !== undefined) data.price = price;
+  const coverPrice = int('coverPrice', 0, 100000000, true);
+  if (coverPrice !== undefined) data.cover_price = coverPrice;
+  for (const k of ['available', 'hidden']) {
+    if (!has(k)) continue;
+    const b = parseBool(body[k]);
+    if (b === null) errors[k] = 'Giá trị phải là true/false.';
+    else data[k] = b;
+  }
+  for (const [k, [col, max]] of Object.entries(BOOK_TEXT)) {
+    const s = str(k, max);
+    if (s !== undefined) data[col] = s;
+  }
+  const year = str('year', 80);
+  if (year !== undefined) {
+    const y = year.match(/\b(\d{4})\b/);
+    if (year && (!y || Number(y[1]) < 1450 || Number(y[1]) > new Date().getFullYear() + 1)) errors.year = 'Năm xuất bản không hợp lệ.';
+    else data.year = year;
+  }
+  if (has('isbn')) {
+    const raw = body.isbn == null ? '' : body.isbn;
+    const s = typeof raw === 'string' ? raw.replace(/[-\s]/g, '') : null;
+    if (s === null || (s && !/^(\d{9}[\dXx]|\d{13})$/.test(s))) errors.isbn = 'ISBN phải gồm 10 hoặc 13 ký tự.';
+    else data.isbn = s || null;
+  }
+  if (has('checklist')) {
+    const cl = body.checklist;
+    const ok = cl === null || (typeof cl === 'object' && !Array.isArray(cl)
+      && Object.entries(cl).every(([k, v]) => CHECKLIST_VALUES[k]?.includes(v)));
+    if (!ok) errors.checklist = 'Bảng kiểm tình trạng không hợp lệ.';
+    else data.checklist_json = JSON.stringify(cl && Object.keys(cl).length ? cl : {});
+  }
+  if (has('listedAt')) {
+    const s = typeof body.listedAt === 'string' ? body.listedAt.trim() : null;
+    const d = s ? new Date(`${s}T00:00:00Z`) : null;
+    const badDate = s && (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== s);
+    if (s === null || badDate || (s === '' && !create)) errors.listedAt = 'Ngày lên kệ phải có dạng YYYY-MM-DD.';
+    else if (s) data.listed_at = s;
+  }
+  if (has('photos')) {
+    const ph = body.photos;
+    if (!Array.isArray(ph) || ph.length > 8 || ph.some((u) => typeof u !== 'string' || u.includes('..') || !PHOTO_RE.test(u))) errors.photos = 'Tối đa 8 ảnh, mỗi ảnh phải là đường dẫn ảnh hợp lệ của cửa hàng.';
+    else { data.photos_json = JSON.stringify(ph); data.cover_url = ph[0] || ''; }
+  }
+
+  if (create) {
+    for (const [k, col] of [['title', 'title'], ['author', 'author'], ['categories', 'categories_json'], ['condition', 'condition'], ['price', 'price']]) {
+      if (data[col] === undefined && !errors[k]) errors[k] = 'Bắt buộc nhập.';
+    }
+    if (!data.slug && !errors.slug && !errors.title && data.title) {
+      data.slug = slugify(data.title);
+      if (!data.slug) errors.slug = 'Không tạo được slug từ tên sách, vui lòng nhập slug.';
+    }
+  }
+  return { data, errors };
+}
+
+const badBook = (c, errors) => jsonError(c, 400, Object.values(errors)[0], errors);
+
+adminRoutes.get('/books', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const status = (c.req.query('status') || '').trim();
+  const where = new Map([['', '1'], ['available', 'hidden = 0 AND available = 1'], ['sold', 'available = 0'], ['hidden', 'hidden = 1']]).get(status);
+  if (where === undefined) return jsonError(c, 400, 'Bộ lọc trạng thái sách không hợp lệ.');
+  // ponytail: phân trang khi kho sách lớn hơn 500
+  const res = await c.env.DB.prepare(`${ADMIN_BOOK_SELECT} WHERE ${where} ORDER BY rowid DESC LIMIT 500`).all();
+  let books = (res?.results || []).map(mapAdminBook);
+  const q = normalize(c.req.query('q') || '').slice(0, 100);
+  if (q) {
+    books = books.filter((b) => [b.title, b.author, b.sku, b.slug, b.isbn, b.translator, b.publisher].some((f) => normalize(f || '').includes(q)));
+  }
+  return c.json({ books });
+});
+
+adminRoutes.post('/books', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const body = await readJson(c);
+  if (!body) return jsonError(c, 400, 'Dữ liệu gửi lên không hợp lệ.');
+  const { data, errors } = validateBookPayload(body, true);
+  if (Object.keys(errors).length) return badBook(c, errors);
+
+  const dup = await c.env.DB.prepare('SELECT 1 FROM books WHERE slug = ?').bind(data.slug).first();
+  if (dup) return jsonError(c, 409, 'Slug đã tồn tại.', { slug: 'Slug đã tồn tại.' });
+
+  const sku = `SOIL-${String(await nextCounter(c.env.DB, 'book')).padStart(3, '0')}`;
+  const now = nowIso();
+  const row = {
+    available: 1, hidden: 0, listed_at: vnToday(), photos_json: '[]', cover_url: '', checklist_json: '{}', ...data,
+    sku, created_at: now, updated_at: now,
+  };
+  const cols = Object.keys(row);
+  try {
+    await c.env.DB.batch([
+      c.env.DB
+        .prepare(`INSERT INTO books (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+        .bind(...cols.map((k) => row[k] ?? null)),
+      ...bumpSyncStmts(c.env.DB, ['books'], now),
+    ]);
+  } catch (err) {
+    if (/UNIQUE|constraint/i.test(`${err?.message} ${err?.errstr}`)) {
+      return jsonError(c, 409, 'Slug đã tồn tại.', { slug: 'Slug đã tồn tại.' });
+    }
+    throw err;
+  }
+  const created = await c.env.DB.prepare(`${ADMIN_BOOK_SELECT} WHERE sku = ?`).bind(sku).first();
+  return c.json({ book: mapAdminBook(created) }, 201);
+});
+
+adminRoutes.patch('/books/:sku', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const sku = c.req.param('sku');
+  const body = await readJson(c);
+  if (!body) return jsonError(c, 400, 'Dữ liệu gửi lên không hợp lệ.');
+  const existing = await c.env.DB.prepare(`${ADMIN_BOOK_SELECT} WHERE sku = ?`).bind(sku).first();
+  if (!existing) return jsonError(c, 404, 'Không tìm thấy sách.');
+  const { data, errors } = validateBookPayload(body, false);
+  if (Object.keys(errors).length) return badBook(c, errors);
+  if (!Object.keys(data).length) return jsonError(c, 400, 'Không có trường hợp lệ nào để cập nhật.');
+
+  if (data.slug && data.slug !== existing.slug) {
+    const dup = await c.env.DB.prepare('SELECT 1 FROM books WHERE slug = ? AND sku != ?').bind(data.slug, sku).first();
+    if (dup) return jsonError(c, 409, 'Slug đã tồn tại.', { slug: 'Slug đã tồn tại.' });
+  }
+
+  const now = nowIso();
+  data.updated_at = now;
+  const cols = Object.keys(data);
+  const reopening = data.available === 1;
+  // Mở bán lại: chỉ khi không còn đơn hoạt động chứa cuốn này (atomic trong cùng câu UPDATE).
+  const guard = reopening
+    ? ` AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN orders o ON o.code = oi.order_code
+         WHERE oi.book_sku = books.sku AND o.status NOT IN ('cancelled', 'returned'))`
+    : '';
+  let results;
+  try {
+    results = await c.env.DB.batch([
+      c.env.DB
+        .prepare(`UPDATE books SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE sku = ?${guard}`)
+        .bind(...cols.map((k) => data[k]), sku),
+      ...bumpSyncStmts(c.env.DB, ['books'], now),
+    ]);
+  } catch (err) {
+    if (/UNIQUE|constraint/i.test(`${err?.message} ${err?.errstr}`)) {
+      return jsonError(c, 409, 'Slug đã tồn tại.', { slug: 'Slug đã tồn tại.' });
+    }
+    throw err;
+  }
+  if (reopening && changesOf(results[0]) === 0) {
+    const active = await c.env.DB
+      .prepare(`SELECT o.code FROM order_items oi JOIN orders o ON o.code = oi.order_code
+                WHERE oi.book_sku = ? AND o.status NOT IN ('cancelled', 'returned') LIMIT 1`)
+      .bind(sku)
+      .first();
+    return jsonError(c, 409, `Cuốn sách đang nằm trong đơn ${active?.code || 'đang xử lý'}, không thể mở bán lại.`);
+  }
+  const updated = await c.env.DB.prepare(`${ADMIN_BOOK_SELECT} WHERE sku = ?`).bind(sku).first();
+  return c.json({ book: mapAdminBook(updated) });
+});
 export default adminRoutes;

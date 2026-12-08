@@ -36,6 +36,13 @@ export const normalize = (s) =>
     .toLowerCase()
     .trim();
 
+export const slugify = (s) =>
+  normalize(s)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120)
+    .replace(/-+$/g, '');
+
 export const discountPercent = (book) => Math.round((1 - book.price / book.coverPrice) * 100);
 
 export const isNewArrival = (book, now = new Date()) =>

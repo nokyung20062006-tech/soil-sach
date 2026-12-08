@@ -273,6 +273,7 @@ demoRoutes.post('/reset', async (c) => {
       db.prepare('INSERT INTO comment_likes (comment_id, user_id, created_at) VALUES (?, ?, ?)').bind(...cl)
     ),
     db.prepare("INSERT INTO counters (name, seq) VALUES ('order', 0), ('buyback', 0), ('contact', 0)"),
+    db.prepare("INSERT INTO counters (name, seq) VALUES ('book', ?)").bind(seedBooks.length),
     ...bumpSyncStmts(db, ['books', 'orders', 'buybacks', 'community', 'reviews'], now),
   ];
 

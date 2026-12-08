@@ -172,7 +172,7 @@ accountRoutes.put('/addresses', async (c) => {
 accountRoutes.post('/favorites/:sku', async (c) => {
   const user = c.get('user');
   const sku = c.req.param('sku');
-  const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ?').bind(sku).first();
+  const book = await c.env.DB.prepare('SELECT sku, hidden FROM books WHERE sku = ?').bind(sku).first();
   if (!book) {
     return jsonError(c, 404, 'Không tìm thấy sách.');
   }
@@ -188,6 +188,7 @@ accountRoutes.post('/favorites/:sku', async (c) => {
       .bind(user.id, sku)
       .run();
   } else {
+    if (book.hidden) return jsonError(c, 404, 'Không tìm thấy sách.');
     await c.env.DB
       .prepare('INSERT OR IGNORE INTO user_favorites (user_id, book_sku, created_at) VALUES (?, ?, ?)')
       .bind(user.id, sku, nowIso())

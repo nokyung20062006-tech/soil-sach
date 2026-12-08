@@ -152,7 +152,7 @@ reviewsRoutes.post('/', requireAuth, async (c) => {
     return jsonError(c, 400, Object.values(fieldErrors)[0], fieldErrors);
   }
 
-  const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? LIMIT 1').bind(bookSku).first();
+  const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? AND hidden = 0 LIMIT 1').bind(bookSku).first();
   if (!book) {
     return jsonError(c, 404, 'Không tìm thấy sách.');
   }
@@ -221,7 +221,10 @@ reviewsRoutes.post('/:id/helpful', requireAuth, async (c) => {
   const user = c.get('user');
   const id = c.req.param('id').trim();
 
-  const row = await c.env.DB.prepare('SELECT * FROM book_reviews WHERE id = ? LIMIT 1').bind(id).first();
+  const row = await c.env.DB
+    .prepare('SELECT r.* FROM book_reviews r JOIN books b ON b.sku = r.book_sku AND b.hidden = 0 WHERE r.id = ? LIMIT 1')
+    .bind(id)
+    .first();
   if (!row) return jsonError(c, 404, 'Không tìm thấy đánh giá.');
 
   if (row.status !== 'approved') {

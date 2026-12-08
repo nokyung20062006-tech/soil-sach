@@ -201,7 +201,7 @@ ordersRoutes.post('/', async (c) => {
   const placeholders = skus.map(() => '?').join(', ');
   const bookRes = await c.env.DB
     .prepare(
-      `SELECT sku, slug, title, author, condition, price, cover_price, cover_url, available
+      `SELECT sku, slug, title, author, condition, price, cover_price, cover_url, available, hidden
        FROM books
        WHERE sku IN (${placeholders})`
     )
@@ -215,7 +215,7 @@ ordersRoutes.post('/', async (c) => {
   }
 
   const books = skus.map((s) => bookMap.get(s));
-  const sold = books.filter((b) => Number(b.available) !== 1);
+  const sold = books.filter((b) => Number(b.available) !== 1 || b.hidden);
   if (sold.length) {
     return jsonError(c, 409, soldOutMessage(sold));
   }
@@ -287,7 +287,7 @@ ordersRoutes.post('/', async (c) => {
     ),
     ...books.map((b) =>
       c.env.DB
-        .prepare('UPDATE books SET available = available - 1, updated_at = ? WHERE sku = ?')
+        .prepare('UPDATE books SET available = CASE WHEN hidden = 0 THEN available - 1 ELSE -1 END, updated_at = ? WHERE sku = ?')
         .bind(now, b.sku)
     ),
   ];
@@ -317,10 +317,10 @@ ordersRoutes.post('/', async (c) => {
     }
 
     const recheck = await c.env.DB
-      .prepare(`SELECT sku, title, available FROM books WHERE sku IN (${placeholders})`)
+      .prepare(`SELECT sku, title, available, hidden FROM books WHERE sku IN (${placeholders})`)
       .bind(...skus)
       .all();
-    const soldNow = (recheck?.results || []).filter((b) => Number(b.available) !== 1);
+    const soldNow = (recheck?.results || []).filter((b) => Number(b.available) !== 1 || b.hidden);
     if (soldNow.length) {
       return jsonError(c, 409, soldOutMessage(soldNow));
     }

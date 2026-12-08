@@ -21,7 +21,7 @@ export const POST_SELECT_SQL = `
          b.author AS book_author
   FROM community_posts p
   JOIN users u ON u.id = p.user_id
-  LEFT JOIN books b ON b.sku = p.book_sku
+  LEFT JOIN books b ON b.sku = p.book_sku AND b.hidden = 0
 `;
 
 function isSafeCommunityImage(val, userId, allowDemo) {
@@ -362,7 +362,7 @@ communityRoutes.post('/posts', requireAuth, async (c) => {
 
   const { data } = check;
   if (data.bookSku) {
-    const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? LIMIT 1').bind(data.bookSku).first();
+    const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? AND hidden = 0 LIMIT 1').bind(data.bookSku).first();
     if (!book) {
       return jsonError(c, 400, 'Sách gắn kèm không tồn tại trong catalogue.', {
         bookSku: 'Sách gắn kèm không tồn tại trong catalogue.',
@@ -422,7 +422,7 @@ communityRoutes.patch('/posts/:id', requireAuth, async (c) => {
 
   const { data } = check;
   if (data.bookSku) {
-    const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? LIMIT 1').bind(data.bookSku).first();
+    const book = await c.env.DB.prepare('SELECT sku FROM books WHERE sku = ? AND hidden = 0 LIMIT 1').bind(data.bookSku).first();
     if (!book) {
       return jsonError(c, 400, 'Sách gắn kèm không tồn tại trong catalogue.', {
         bookSku: 'Sách gắn kèm không tồn tại trong catalogue.',

@@ -10,6 +10,7 @@ const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_sta
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
+const hiddenSql = fs.readFileSync(new URL('../migrations/0007_admin_books_hidden.sql', import.meta.url), 'utf8');
 
 function openDb() {
   const db = new DatabaseSync(':memory:');
@@ -234,6 +235,7 @@ test('0006_post_helpful_points.sql tạo idx_points_unique_grant chặn trùng r
   db.exec(booksRealSql);
   db.exec(diemXanhV2Sql);
   db.exec(postHelpfulSql);
+  db.exec(hiddenSql);
 
   const stmt = db.prepare(
     `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES (?, 'demo-minhanh', 5, 'Bài viết cộng đồng nhận lượt hữu ích', 'post_helpful', ?)`
@@ -245,4 +247,19 @@ test('0006_post_helpful_points.sql tạo idx_points_unique_grant chặn trùng r
   db.prepare(
     `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES ('pt-post-helpful-neg', 'demo-minhanh', -5, 'Điều chỉnh', 'post_helpful', 'p2:demo-ngocdiep')`
   ).run();
+});
+
+test('0007_admin_books_hidden.sql thêm cột hidden (CHECK 0/1), index và đồng bộ counter book', () => {
+  const db = openDb();
+  db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
+  db.exec(postHelpfulSql);
+  db.exec(hiddenSql);
+
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM books WHERE hidden = 0').get().n, 15);
+  assert.equal(db.prepare("SELECT seq FROM counters WHERE name = 'book'").get().seq, 15);
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'idx_books_public'").get());
+  assert.throws(() => db.prepare("UPDATE books SET hidden = 2 WHERE sku = 'SOIL-001'").run(), /CHECK constraint failed/);
 });

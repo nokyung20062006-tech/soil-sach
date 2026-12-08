@@ -780,3 +780,37 @@ main { padding-bottom: 64px; }
   .bk-photos { grid-template-columns: repeat(2, 1fr); }
   .bk-modal__foot .field__error { flex-basis: 100%; }
 }
+
+/* T19 – Thống kê (quản trị) */
+.stats-wrap { display: grid; gap: 16px; }
+.stats-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.stats-card { margin-bottom: 0; display: grid; gap: 6px; padding: 16px 18px; align-content: start; }
+.stats-card__val { font-family: var(--font-heading); font-size: 1.55rem; font-weight: 600; color: var(--warm-ink); line-height: 1.2; }
+.stats-chart-panel, .stats-panel { margin-bottom: 0; }
+.stats-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.stats-panels { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+.stats-ratio { display: grid; gap: 8px; }
+.stats-ratio + .stats-ratio { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--warm-sand); }
+.stats-ratio__head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.stats-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--soft-sand); }
+.stats-bar__seg { height: 100%; }
+.stats-bar__seg.is-olive, .stats-dot.is-olive { background: var(--olive-badge); }
+.stats-bar__seg.is-burgundy, .stats-dot.is-burgundy { background: var(--burgundy); }
+.stats-bar__seg.is-muted, .stats-dot.is-muted { background: var(--muted-gray); }
+.stats-bar__seg.is-sand, .stats-dot.is-sand { background: var(--warm-sand); }
+.stats-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; color: var(--text-muted); }
+.stats-legend__item { display: inline-flex; align-items: center; gap: 6px; }
+.stats-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.stats-ops { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.stats-ops li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--warm-sand); }
+.stats-ops li:last-child { padding-bottom: 0; border-bottom: 0; }
+.stats-note { background: var(--soft-sand); border: 1px solid var(--warm-sand); border-radius: 6px; padding: 12px 16px; }
+@media (max-width: 1023px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .stats-panels { grid-template-columns: 1fr; }
+}
+@media (max-width: 639px) {
+  .stats-grid { grid-template-columns: 1fr; }
+  .stats-card, .stats-chart-panel, .stats-panel { padding: 16px; }
+}

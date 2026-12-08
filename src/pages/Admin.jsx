@@ -19,6 +19,7 @@ const TABS = [
   ['cong-dong', 'Cộng đồng'],
   ['lien-he', 'Liên hệ'],
   ['kho-sach', 'Kho sách'],
+  ['thong-ke', 'Thống kê'],
 ];
 
 const ORDER_STATUS_OPTIONS = [
@@ -43,7 +44,10 @@ const TAB_ENDPOINTS = {
   'cong-dong': ['/api/admin/community/posts', 'posts'],
   'lien-he': ['/api/admin/contact', 'messages'],
   'kho-sach': ['/api/admin/books', 'books'],
+  'thong-ke': ['/api/admin/stats', null],
 };
+
+const STATS_DAYS = [7, 14, 30, 90];
 
 const REVIEW_STATUS_LABEL = {
   pending: 'Chờ duyệt',
@@ -906,6 +910,232 @@ function BooksTab({ items, onReload, setError }) {
     </>
   );
 }
+
+const shortDay = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function RatioBar({ title, total, segments }) {
+  return (
+    <div className="stats-ratio">
+      <div className="stats-ratio__head">
+        <strong>{title}</strong>
+        <span className="small muted">Tổng: {total}</span>
+      </div>
+      <div className="stats-bar" role="img" aria-label={`${title}: ${segments.map((s) => `${s.label} ${s.value}`).join(', ')}`}>
+        {total > 0 &&
+          segments.map((s) =>
+            s.value > 0 ? (
+              <span
+                key={s.label}
+                className={`stats-bar__seg ${s.cls}`}
+                style={{ width: `${(s.value / total) * 100}%` }}
+                title={`${s.label}: ${s.value} (${Math.round((s.value / total) * 100)}%)`}
+              />
+            ) : null
+          )}
+      </div>
+      <div className="stats-legend small">
+        {segments.map((s) => (
+          <span key={s.label} className="stats-legend__item">
+            <span className={`stats-dot ${s.cls}`} aria-hidden="true" />
+            {s.label}: <strong>{s.value}</strong>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatsTab({ stats, days, onChangeDays, onNavigateTab }) {
+  const { orders, daily = [], customers, inventory, reviews, operations } = stats;
+  const maxRev = Math.max(...daily.map((d) => d.revenue), 0);
+  const returnedOrders = Math.max(0, orders.total - orders.completed - orders.active - orders.cancelled);
+  const xTickIndices = daily.length <= 7
+    ? daily.map((_, i) => i)
+    : [0, Math.floor((daily.length - 1) / 2), daily.length - 1];
+
+  const kpis = [
+    {
+      label: `Doanh thu (${days} ngày)`,
+      value: formatMoney(orders.revenue),
+      sub: `${orders.total} đơn · ${orders.itemsSold} cuốn đã bán`,
+    },
+    {
+      label: 'Tỷ lệ hoàn tất / hủy',
+      value: `${orders.completionRate}%`,
+      sub: `Hoàn tất ${orders.completed} · Đang xử lý ${orders.active} · Hủy ${orders.cancelled} (${orders.cancelRate}%)`,
+    },
+    {
+      label: `Khách mua (${days} ngày) & Đánh giá`,
+      value: `${customers.totalBuyers} khách`,
+      sub: `Mới ${customers.newBuyers} · Mua lại ${customers.returningBuyers} · ${reviews.total > 0 ? `${reviews.avgRating}/5 ★ (${reviews.total})` : 'Chưa có đánh giá'}`,
+    },
+    {
+      label: 'Giá trị tồn kho hiện tại',
+      value: formatMoney(inventory.availableValue),
+      sub: `${inventory.available}/${inventory.total} cuốn đang bán · Giảm Điểm Xanh ${formatMoney(orders.pointsDiscount)}`,
+    },
+  ];
+
+  const W = 680;
+  const H = 210;
+  const pad = { l: 72, r: 12, t: 14, b: 28 };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+  const slotW = daily.length ? plotW / daily.length : plotW;
+  const barW = Math.max(2, Math.min(28, slotW * 0.68));
+
+  return (
+    <div className="stats-wrap">
+      <div className="stats-toolbar">
+        <div className="admin-filters" style={{ marginBottom: 0 }}>
+          {STATS_DAYS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={`btn btn--small${days === d ? ' btn--primary' : ''}`}
+              onClick={() => onChangeDays(d)}
+            >
+              {d} ngày
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>
+          Đơn hàng &amp; khách mua tính trong {days} ngày gần nhất; tồn kho &amp; vận hành tính theo hiện tại.
+        </p>
+      </div>
+
+      <div className="stats-grid">
+        {kpis.map((k) => (
+          <article key={k.label} className="panel stats-card">
+            <div className="small muted">{k.label}</div>
+            <div className="stats-card__val">{k.value}</div>
+            <div className="small muted">{k.sub}</div>
+          </article>
+        ))}
+      </div>
+
+      <article className="panel stats-chart-panel">
+        <div className="admin-row__head" style={{ marginBottom: 10 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Doanh thu &amp; số đơn theo ngày</h2>
+            <p className="small muted" style={{ margin: '2px 0 0' }}>
+              Tính trên các đơn chưa hủy ({days} ngày qua). Di chuột vào cột để xem chi tiết từng ngày.
+            </p>
+          </div>
+          <span className="small muted">Đơn vị: VNĐ</span>
+        </div>
+
+        <svg
+          className="stats-svg"
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={`Biểu đồ doanh thu ${days} ngày gần nhất`}
+        >
+          {[0, 0.5, 1].map((ratio) => {
+            const y = pad.t + plotH * (1 - ratio);
+            const val = Math.round(maxRev * ratio);
+            return (
+              <g key={ratio}>
+                <line x1={pad.l} y1={y} x2={W - pad.r} y2={y} stroke="#d9d1c5" strokeDasharray={ratio === 0 ? undefined : '3 3'} />
+                <text x={pad.l - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#68645e">
+                  {val >= 1000000 ? `${(val / 1000000).toFixed(1)}tr` : val >= 1000 ? `${Math.round(val / 1000)}k` : `${val}đ`}
+                </text>
+              </g>
+            );
+          })}
+
+          {daily.map((d, i) => {
+            const x = pad.l + i * slotW + (slotW - barW) / 2;
+            const h = maxRev > 0 ? Math.max(d.revenue > 0 ? 3 : 0, (d.revenue / maxRev) * plotH) : 0;
+            const y = pad.t + plotH - h;
+            return (
+              <g key={d.date}>
+                {h > 0 && <rect x={x} y={y} width={barW} height={h} rx="2" fill="#762f3d" />}
+                <rect x={pad.l + i * slotW} y={pad.t} width={slotW} height={plotH} fill="transparent">
+                  <title>{`${shortDay(d.date)} (${d.date}): ${d.orders} đơn · ${formatMoney(d.revenue)}`}</title>
+                </rect>
+              </g>
+            );
+          })}
+
+          {xTickIndices.map((idx) => {
+            const d = daily[idx];
+            if (!d) return null;
+            const cx = pad.l + idx * slotW + slotW / 2;
+            return (
+              <text key={d.date} x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#68645e">
+                {shortDay(d.date)}
+              </text>
+            );
+          })}
+        </svg>
+
+        {maxRev === 0 && (
+          <p className="small muted" style={{ margin: '6px 0 0' }}>
+            Chưa có đơn hàng phát sinh doanh thu trong {days} ngày gần nhất.
+          </p>
+        )}
+      </article>
+
+      <div className="stats-panels">
+        <article className="panel stats-panel">
+          <h2 style={{ margin: '0 0 14px', fontSize: '1.15rem' }}>Cơ cấu đơn hàng &amp; kho sách</h2>
+          <RatioBar
+            title={`Trạng thái đơn (${days} ngày)`}
+            total={orders.total}
+            segments={[
+              { label: 'Hoàn tất', value: orders.completed, cls: 'is-olive' },
+              { label: 'Đang xử lý', value: orders.active, cls: 'is-burgundy' },
+              ...(returnedOrders > 0 ? [{ label: 'Đã trả', value: returnedOrders, cls: 'is-muted' }] : []),
+              { label: 'Đã hủy', value: orders.cancelled, cls: 'is-sand' },
+            ]}
+          />
+          <RatioBar
+            title="Tình trạng kho sách (hiện tại)"
+            total={inventory.total}
+            segments={[
+              { label: 'Còn hàng', value: inventory.available, cls: 'is-olive' },
+              { label: 'Đã bán', value: inventory.sold, cls: 'is-burgundy' },
+              { label: 'Đang ẩn', value: inventory.hidden, cls: 'is-sand' },
+            ]}
+          />
+        </article>
+
+        <article className="panel stats-panel">
+          <h2 style={{ margin: '0 0 14px', fontSize: '1.15rem' }}>Vận hành cần xử lý</h2>
+          <ul className="stats-ops">
+            <li>
+              <div>
+                <strong>Thu mua sách cũ</strong>
+                <div className="small muted">{operations.buybacksPending} đang mở / {operations.buybacksTotal} tổng yêu cầu</div>
+              </div>
+              <button type="button" className="btn btn--small" onClick={() => onNavigateTab('thu-mua')}>Xem</button>
+            </li>
+            <li>
+              <div>
+                <strong>Bài viết cộng đồng</strong>
+                <div className="small muted">{operations.postsPending} chờ duyệt / {operations.postsTotal} tổng bài</div>
+              </div>
+              <button type="button" className="btn btn--small" onClick={() => onNavigateTab('cong-dong')}>Xem</button>
+            </li>
+            <li>
+              <div>
+                <strong>Tin nhắn liên hệ</strong>
+                <div className="small muted">{operations.contactsNew} tin nhắn mới chưa xử lý</div>
+              </div>
+              <button type="button" className="btn btn--small" onClick={() => onNavigateTab('lien-he')}>Xem</button>
+            </li>
+          </ul>
+        </article>
+      </div>
+
+      <aside className="stats-note small muted">
+        <strong>Ghi chú phạm vi dữ liệu:</strong> Toàn bộ số liệu trên được tổng hợp trực tiếp từ D1. Các chỉ số hành vi và
+        quảng cáo như lượt xem trang (traffic), lượt thêm vào giỏ, tỷ lệ chuyển đổi (CR) và chi phí quảng cáo chưa được thu thập trong hệ thống.
+      </aside>
+    </div>
+  );
+}
 export default function Admin() {
   const { user, authReady, openModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -913,6 +1143,7 @@ export default function Admin() {
   const tab = TABS.some(([k]) => k === rawTab) ? rawTab : 'don-hang';
 
   const [filters, setFilters] = useState({ 'don-hang': '', 'thu-mua': '', 'danh-gia': '', 'cong-dong': '', 'lien-he': '', 'kho-sach': '' });
+  const [statsDays, setStatsDays] = useState(30);
   const [loaded, setLoaded] = useState({ tab: '', items: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -932,12 +1163,17 @@ export default function Admin() {
     if (!isAdmin) return undefined;
     let active = true;
     const [endpoint, key] = TAB_ENDPOINTS[tab];
-    const qs = activeFilter !== '' ? `?status=${encodeURIComponent(activeFilter)}` : '';
+    const qs =
+      tab === 'thong-ke'
+        ? `?days=${statsDays}`
+        : activeFilter !== ''
+          ? `?status=${encodeURIComponent(activeFilter)}`
+          : '';
     setLoading(true);
     setError('');
     api(`${endpoint}${qs}`)
       .then((data) => {
-        if (active) setLoaded({ tab, items: data?.[key] || [] });
+        if (active) setLoaded({ tab, items: key ? (data?.[key] || []) : data });
       })
       .catch((err) => {
         if (active) setError(err?.message || 'Không thể tải dữ liệu quản trị.');
@@ -946,7 +1182,7 @@ export default function Admin() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [isAdmin, tab, activeFilter, reloadTick]);
+  }, [isAdmin, tab, activeFilter, statsDays, reloadTick]);
 
   const handleUpdated = async (key, fn) => {
     setBusyKey(key);
@@ -1037,22 +1273,30 @@ export default function Admin() {
           ))}
         </div>
 
-        <div className="admin-filters">
-          {(FILTERS[tab] || []).map(([val, label]) => (
-            <button
-              key={val || 'all'}
-              type="button"
-              className={`btn btn--small${activeFilter === val ? ' btn--primary' : ''}`}
-              onClick={() => setFilters((cur) => ({ ...cur, [tab]: val }))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {(FILTERS[tab] || []).length > 0 && (
+          <div className="admin-filters">
+            {FILTERS[tab].map(([val, label]) => (
+              <button
+                key={val || 'all'}
+                type="button"
+                className={`btn btn--small${activeFilter === val ? ' btn--primary' : ''}`}
+                onClick={() => setFilters((cur) => ({ ...cur, [tab]: val }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {error && <p className="alert" role="alert">{error}</p>}
 
-        {tab === 'kho-sach' && loaded.tab === tab ? (
+        {tab === 'thong-ke' ? (
+          loaded.tab === 'thong-ke' && items ? (
+            <StatsTab stats={items} days={statsDays} onChangeDays={setStatsDays} onNavigateTab={(k) => setSearchParams({ tab: k })} />
+          ) : waitingTab ? (
+            <p className="muted">Đang tải thống kê...</p>
+          ) : null
+        ) : tab === 'kho-sach' && loaded.tab === tab ? (
           <BooksTab items={items} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
         ) : waitingTab && items.length === 0 ? (
           <p className="muted">Đang tải danh sách...</p>

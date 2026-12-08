@@ -15,6 +15,14 @@ const VALID_REVIEW_STATUS = new Set(['pending', 'approved', 'rejected']);
 const VALID_POST_FILTER = new Set(['published', 'pending', 'hidden']);
 const VALID_POST_STATUS = new Set(['published', 'hidden']);
 const VALID_CONTACT_STATUS = new Set(['new', 'resolved']);
+const STATS_DAYS = [7, 14, 30, 90];
+
+function parseStatsDays(val) {
+  if (val === undefined || val === '') return 30;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 30;
+  return STATS_DAYS.reduce((best, d) => (Math.abs(d - n) < Math.abs(best - n) ? d : best), 30);
+}
 
 function parseOrderStatus(val) {
   if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val < ORDER_STATUS_KEYS.length) {
@@ -664,4 +672,140 @@ adminRoutes.patch('/books/:sku', async (c) => {
   const updated = await c.env.DB.prepare(`${ADMIN_BOOK_SELECT} WHERE sku = ?`).bind(sku).first();
   return c.json({ book: mapAdminBook(updated) });
 });
+
+// ---- Thống kê (T19) ----
+adminRoutes.get('/stats', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const days = parseStatsDays(c.req.query('days'));
+  const todayMs = Date.now() + 7 * 3600 * 1000;
+  const dayKeys = Array.from({ length: days }, (_, i) =>
+    new Date(todayMs - (days - 1 - i) * 86400000).toISOString().slice(0, 10)
+  );
+  const cutoff = dayKeys[0];
+
+  const [orderRow, itemsRow, dailyRes, customerRow, inventoryRow, reviewRow, opsRow] = await Promise.all([
+    c.env.DB
+      .prepare(
+        `SELECT
+           COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
+           COALESCE(SUM(CASE WHEN status IN ('pending', 'confirmed', 'preparing', 'shipping') THEN 1 ELSE 0 END), 0) AS active,
+           COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled,
+           COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END), 0) AS revenue,
+           COALESCE(SUM(CASE WHEN status != 'cancelled' THEN points_discount ELSE 0 END), 0) AS points_discount
+         FROM orders
+         WHERE date(created_at, '+7 hours') >= ?`
+      )
+      .bind(cutoff)
+      .first(),
+    c.env.DB
+      .prepare(
+        `SELECT COUNT(*) AS items_sold
+         FROM order_items oi
+         JOIN orders o ON o.code = oi.order_code
+         WHERE o.status != 'cancelled' AND date(o.created_at, '+7 hours') >= ?`
+      )
+      .bind(cutoff)
+      .first(),
+    c.env.DB
+      .prepare(
+        `SELECT date(created_at, '+7 hours') AS day, COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue
+         FROM orders
+         WHERE status != 'cancelled' AND date(created_at, '+7 hours') >= ?
+         GROUP BY day
+         ORDER BY day ASC`
+      )
+      .bind(cutoff)
+      .all(),
+    c.env.DB
+      .prepare(
+        `SELECT
+           COUNT(*) AS total_buyers,
+           COALESCE(SUM(CASE WHEN cnt = 1 THEN 1 ELSE 0 END), 0) AS new_buyers,
+           COALESCE(SUM(CASE WHEN cnt >= 2 THEN 1 ELSE 0 END), 0) AS returning_buyers
+         FROM (
+           SELECT user_id, COUNT(*) AS cnt
+           FROM orders
+           WHERE status != 'cancelled' AND user_id IS NOT NULL AND date(created_at, '+7 hours') >= ?
+           GROUP BY user_id
+         )`
+      )
+      .bind(cutoff)
+      .first(),
+    c.env.DB
+      .prepare(
+        `SELECT
+           COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN hidden = 0 AND available = 1 THEN 1 ELSE 0 END), 0) AS available,
+           COALESCE(SUM(CASE WHEN hidden = 0 AND available = 0 THEN 1 ELSE 0 END), 0) AS sold,
+           COALESCE(SUM(CASE WHEN hidden = 1 THEN 1 ELSE 0 END), 0) AS hidden,
+           COALESCE(SUM(CASE WHEN hidden = 0 AND available = 1 THEN price ELSE 0 END), 0) AS available_value
+         FROM books`
+      )
+      .first(),
+    c.env.DB
+      .prepare("SELECT COUNT(*) AS total, COALESCE(ROUND(AVG(rating), 1), 0) AS avg_rating FROM book_reviews WHERE status = 'approved'")
+      .first(),
+    c.env.DB
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM buyback_requests) AS buybacks_total,
+           (SELECT COUNT(*) FROM buyback_requests WHERE status NOT IN (?, ?, ?)) AS buybacks_pending,
+           (SELECT COUNT(*) FROM community_posts) AS posts_total,
+           (SELECT COUNT(*) FROM community_posts WHERE status = 'pending') AS posts_pending,
+           (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS contacts_new`
+      )
+      .bind(BUYBACK_STATUS.DONE, BUYBACK_STATUS.REJECTED, BUYBACK_STATUS.CANCELLED)
+      .first(),
+  ]);
+
+  const totalOrders = Number(orderRow?.total ?? 0);
+  const completedOrders = Number(orderRow?.completed ?? 0);
+  const cancelledOrders = Number(orderRow?.cancelled ?? 0);
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+  const dailyMap = new Map((dailyRes?.results || []).map((r) => [r.day, r]));
+
+  return c.json({
+    days,
+    orders: {
+      total: totalOrders,
+      completed: completedOrders,
+      active: Number(orderRow?.active ?? 0),
+      cancelled: cancelledOrders,
+      revenue: Number(orderRow?.revenue ?? 0),
+      pointsDiscount: Number(orderRow?.points_discount ?? 0),
+      itemsSold: Number(itemsRow?.items_sold ?? 0),
+      completionRate: pct(completedOrders, totalOrders),
+      cancelRate: pct(cancelledOrders, totalOrders),
+    },
+    daily: dayKeys.map((date) => {
+      const r = dailyMap.get(date);
+      return { date, orders: Number(r?.orders ?? 0), revenue: Number(r?.revenue ?? 0) };
+    }),
+    customers: {
+      totalBuyers: Number(customerRow?.total_buyers ?? 0),
+      newBuyers: Number(customerRow?.new_buyers ?? 0),
+      returningBuyers: Number(customerRow?.returning_buyers ?? 0),
+    },
+    inventory: {
+      total: Number(inventoryRow?.total ?? 0),
+      available: Number(inventoryRow?.available ?? 0),
+      sold: Number(inventoryRow?.sold ?? 0),
+      hidden: Number(inventoryRow?.hidden ?? 0),
+      availableValue: Number(inventoryRow?.available_value ?? 0),
+    },
+    reviews: {
+      total: Number(reviewRow?.total ?? 0),
+      avgRating: Number(reviewRow?.avg_rating ?? 0),
+    },
+    operations: {
+      buybacksTotal: Number(opsRow?.buybacks_total ?? 0),
+      buybacksPending: Number(opsRow?.buybacks_pending ?? 0),
+      postsTotal: Number(opsRow?.posts_total ?? 0),
+      postsPending: Number(opsRow?.posts_pending ?? 0),
+      contactsNew: Number(opsRow?.contacts_new ?? 0),
+    },
+  });
+});
+
 export default adminRoutes;

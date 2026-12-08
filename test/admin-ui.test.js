@@ -514,3 +514,111 @@ test('POST /api/admin/community/posts/:id/moderate thưởng 0/50/100/150, chố
     1
   );
 });
+
+test('GET /api/admin/stats: chặn 401/403, clamp days và tổng hợp đúng đơn hàng, khách, kho, đánh giá, vận hành', async () => {
+  const db = openTestDb();
+  const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
+  db.raw
+    .prepare("INSERT INTO users (id, email, role, name, display_name, username) VALUES ('admin-s', 'adm-s@soilsach.vn', 'admin', 'Admin', 'Admin', 'adms')")
+    .run();
+
+  const userCookie = await sessionCookieFor('demo-minhanh');
+  const adminCookie = await sessionCookieFor('admin-s');
+  assert.equal((await app.request('/api/admin/stats', {}, env)).status, 401);
+  assert.equal((await app.request('/api/admin/stats', { headers: { Cookie: userCookie } }, env)).status, 403);
+
+  const nowIsoStr = new Date().toISOString();
+  const oldIsoStr = new Date(Date.now() - 20 * 86400000).toISOString();
+
+  // 4 đơn gần đây (2 completed của demo-minhanh -> returningBuyer, 1 pending của demo-ngocdiep -> newBuyer, 1 cancelled bị loại khỏi revenue/itemsSold/customers)
+  // + 1 đơn cũ 20 ngày trước để kiểm lọc 7 ngày vs 30 ngày
+  db.raw
+    .prepare(
+      `INSERT INTO orders (code, user_id, customer_name, customer_phone, recipient_province, recipient_district, recipient_ward, recipient_address, payment_method, payment_confirmed, subtotal, shipping_fee, points_discount, total, status, created_at)
+       VALUES ('SS-S1', 'demo-minhanh', 'A', '0912345678', 'TP.HCM', 'Q1', 'BN', '1', 'cod', 1, 55000, 20000, 300, 74700, 'completed', ?),
+              ('SS-S2', 'demo-minhanh', 'A', '0912345678', 'TP.HCM', 'Q1', 'BN', '1', 'cod', 1, 68000, 20000, 0, 88000, 'completed', ?),
+              ('SS-S3', 'demo-ngocdiep', 'B', '0987654321', 'HN', 'BD', 'KM', '2', 'vietqr', 0, 60000, 20000, 0, 80000, 'pending', ?),
+              ('SS-S4', 'demo-baongoc', 'C', '0900000001', 'HN', 'BD', 'KM', '3', 'cod', 0, 50000, 20000, 500, 69500, 'cancelled', ?),
+              ('SS-S5', 'demo-baongoc', 'C', '0900000001', 'HN', 'BD', 'KM', '3', 'cod', 1, 48000, 20000, 0, 68000, 'completed', ?)`
+    )
+    .run(nowIsoStr, nowIsoStr, nowIsoStr, nowIsoStr, oldIsoStr);
+  db.raw
+    .prepare(
+      `INSERT INTO order_items (id, order_code, book_sku, title, price)
+       VALUES ('oi-s1', 'SS-S1', 'SOIL-001', 'S1', 55000),
+              ('oi-s2', 'SS-S2', 'SOIL-002', 'S2', 68000),
+              ('oi-s3', 'SS-S3', 'SOIL-004', 'S3', 60000),
+              ('oi-s4', 'SS-S4', 'SOIL-009', 'S4', 50000),
+              ('oi-s5', 'SS-S5', 'SOIL-010', 'S5', 48000)`
+    )
+    .run();
+
+  db.raw.prepare("UPDATE books SET hidden = 1 WHERE sku = 'SOIL-015'").run();
+  db.raw
+    .prepare(
+      `INSERT INTO book_reviews (id, book_sku, user_id, rating, body, status)
+       VALUES ('r-s1', 'SOIL-001', 'demo-minhanh', 5, 'Hay', 'approved'),
+              ('r-s2', 'SOIL-002', 'demo-ngocdiep', 4, 'Ổn', 'approved'),
+              ('r-s3', 'SOIL-003', 'demo-baongoc', 1, 'Chờ', 'pending')`
+    )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO buyback_requests (id, code, user_id, title, author, categories_json, quantity, condition, photos_json, delivery, status)
+       VALUES ('bb-s1', 'TM-S1', 'demo-minhanh', 'T1', 'A1', '["Tình cảm"]', 1, 'Tốt', '[]', 'ship', 'Mới gửi'),
+              ('bb-s2', 'TM-S2', 'demo-minhanh', 'T2', 'A2', '["Tình cảm"]', 1, 'Tốt', '[]', 'ship', 'Hoàn tất')`
+    )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO community_posts (id, user_id, type, title, body, status)
+       VALUES ('p-s1', 'demo-minhanh', 'cam-nhan', '', 'Bài chờ duyệt để kiểm thống kê vận hành.', 'pending')`
+    )
+    .run();
+  db.raw
+    .prepare(
+      `INSERT INTO contact_messages (id, name, contact, topic, message, status)
+       VALUES ('ct-s1', 'Khách', '0912345678', 'Đơn hàng', 'Cần hỗ trợ kiểm tra đơn hàng.', 'new'),
+              ('ct-s2', 'Khách 2', '0912345679', 'Khác', 'Đã xử lý xong liên hệ này.', 'resolved')`
+    )
+    .run();
+
+  const res7 = await app.request('/api/admin/stats?days=3', { headers: { Cookie: adminCookie } }, env);
+  assert.equal(res7.status, 200);
+  const s7 = await res7.json();
+  assert.equal(s7.days, 7);
+  assert.equal(s7.daily.length, 7);
+  assert.equal(s7.orders.total, 4);
+  assert.equal(s7.orders.completed, 2);
+  assert.equal(s7.orders.active, 1);
+  assert.equal(s7.orders.cancelled, 1);
+  assert.equal(s7.orders.revenue, 242700);
+  assert.equal(s7.orders.pointsDiscount, 300);
+  assert.equal(s7.orders.itemsSold, 3);
+  assert.equal(s7.orders.completionRate, 50);
+  assert.equal(s7.orders.cancelRate, 25);
+  assert.equal(s7.customers.totalBuyers, 2);
+  assert.equal(s7.customers.newBuyers, 1);
+  assert.equal(s7.customers.returningBuyers, 1);
+  assert.equal(s7.inventory.total, 15);
+  assert.equal(s7.inventory.available, 13);
+  assert.equal(s7.inventory.sold, 1);
+  assert.equal(s7.inventory.hidden, 1);
+  assert.equal(s7.reviews.total, 2);
+  assert.equal(s7.reviews.avgRating, 4.5);
+  assert.equal(s7.operations.buybacksTotal, 2);
+  assert.equal(s7.operations.buybacksPending, 1);
+  assert.equal(s7.operations.postsPending, 1);
+  assert.equal(s7.operations.contactsNew, 1);
+
+  const res30 = await app.request('/api/admin/stats?days=abc', { headers: { Cookie: adminCookie } }, env);
+  const s30 = await res30.json();
+  assert.equal(s30.days, 30);
+  assert.equal(s30.daily.length, 30);
+  assert.equal(s30.orders.total, 5);
+  assert.equal(s30.orders.revenue, 310700);
+  assert.equal(s30.customers.totalBuyers, 3);
+
+  const res90 = await app.request('/api/admin/stats?days=365', { headers: { Cookie: adminCookie } }, env);
+  assert.equal((await res90.json()).days, 90);
+});

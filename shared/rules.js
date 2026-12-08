@@ -56,3 +56,32 @@ export const contentRuleError = (text) =>
     : '');
 
 export const parseTags = (raw) => raw.split(/[\s,]+/).filter(Boolean).map((t) => t.toLowerCase());
+
+export const byAvailable = (a, b) => Number(Boolean(b?.available)) - Number(Boolean(a?.available));
+
+// Đẩy sách đã bán xuống cuối, giữ thứ tự theo tiêu chí sort trong từng nhóm.
+export const sortBooks = (list, sort) => {
+  const cmp = sort === 'gia-tang'
+    ? (a, b) => a.price - b.price
+    : sort === 'gia-giam'
+      ? (a, b) => b.price - a.price
+      : (a, b) => (b.listedAt || '').localeCompare(a.listedAt || '');
+  return [...list].sort((a, b) => byAvailable(a, b) || cmp(a, b));
+};
+
+// Tìm theo tên, tác giả, dịch giả, NXB, mã sách. Xếp: còn hàng > đã bán, rồi khớp tên > tác giả > danh mục/mã > mới nhất.
+export const searchBooksInList = (list, query) => {
+  const q = normalize(query).slice(0, 100);
+  if (!q) return [];
+  const score = (b) => {
+    if (normalize(b.title).includes(q)) return 3;
+    if (normalize(b.author).includes(q)) return 2;
+    const other = [b.sku, b.translator, b.publisher, ...(b.categories || [])].map(normalize);
+    return other.some((f) => f.includes(q)) ? 1 : 0;
+  };
+  return list
+    .map((b) => ({ b, s: score(b) }))
+    .filter((x) => x.s > 0)
+    .sort((x, y) => byAvailable(x.b, y.b) || y.s - x.s || (y.b.listedAt || '').localeCompare(x.b.listedAt || ''))
+    .map((x) => x.b);
+};

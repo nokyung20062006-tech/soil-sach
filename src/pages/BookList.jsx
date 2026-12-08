@@ -56,7 +56,9 @@ export default function BookList({ mode }) {
     setLimit(PAGE_SIZE);
   }, [mode, categorySlug, keyword]);
   const defaultSort = mode === 'search' ? 'lien-quan' : 'moi';
-  const sort = params.get('sap-xep') || defaultSort;
+  const sortOptions = mode === 'search' ? [{ value: 'lien-quan', label: 'Liên quan nhất' }, ...SORT_OPTIONS] : SORT_OPTIONS;
+  const rawSort = params.get('sap-xep');
+  const sort = sortOptions.some((o) => o.value === rawSort) ? rawSort : defaultSort;
 
   const base = useMemo(() => {
     if (mode === 'category') return category ? books.filter((b) => b.categories.includes(category.name)) : [];
@@ -80,7 +82,6 @@ export default function BookList({ mode }) {
 
   if (mode === 'category' && !category) return <ComingSoon title="Không tìm thấy trang" />;
 
-  const sortOptions = mode === 'search' ? [{ value: 'lien-quan', label: 'Liên quan nhất' }, ...SORT_OPTIONS] : SORT_OPTIONS;
   const activeCount = Object.values(filters).flat().length;
   const setSort = (v) => {
     const next = new URLSearchParams(params);

@@ -55,6 +55,7 @@ function validate(f) {
   if (!f.title.trim()) e.title = 'Vui lòng nhập tên sách.';
   else if (f.title.trim().length > 120) e.title = 'Tên sách tối đa 120 ký tự.';
   if (!f.author.trim()) e.author = 'Vui lòng nhập tác giả.';
+  else if (f.author.trim().length > 120) e.author = 'Tên tác giả tối đa 120 ký tự.';
   if (f.year && !/^\d{4}$/.test(f.year)) e.year = 'Năm xuất bản gồm 4 chữ số.';
   if (f.isbn && !/^[A-Za-z0-9]+$/.test(f.isbn)) e.isbn = 'ISBN chỉ nhập chữ và số.';
   if (f.categories.length < 1) e.categories = 'Vui lòng chọn 1 đến 2 thể loại.';
@@ -197,13 +198,17 @@ function SellForm() {
   }
 
   const fieldErr = (k) => errors[k] && <p className="field__error" role="alert">{errors[k]}</p>;
-  const text = (k, label, props = {}) => (
-    <div className={`field${errors[k] ? ' field--error' : ''}`}>
-      <label htmlFor={`sb-${k}`}>{label}</label>
-      <input id={`sb-${k}`} className="input" value={form[k]} onChange={(e) => set(k, e.target.value)} aria-invalid={Boolean(errors[k])} {...props} />
-      {fieldErr(k)}
-    </div>
-  );
+  const text = (k, label, props = {}) => {
+    const { hint, ...inputProps } = props;
+    return (
+      <div className={`field${errors[k] ? ' field--error' : ''}`}>
+        <label htmlFor={`sb-${k}`}>{label}</label>
+        <input id={`sb-${k}`} className="input" value={form[k]} onChange={(e) => set(k, e.target.value)} aria-invalid={Boolean(errors[k])} {...inputProps} />
+        {hint && <p className="small muted" style={{ margin: '4px 0 0' }}>{hint}</p>}
+        {fieldErr(k)}
+      </div>
+    );
+  };
 
   return (
     <form onSubmit={submit} noValidate className="sell-form">
@@ -216,8 +221,14 @@ function SellForm() {
       <section className="panel">
         <h3>Thông tin sách</h3>
         <div className="form-grid">
-          <div className="form-grid__full">{text('title', 'Tên sách *', { maxLength: 120 })}</div>
-          {text('author', 'Tác giả *')}
+          <div className="form-grid__full">
+            {text('title', 'Tên sách *', {
+              maxLength: 120,
+              placeholder: 'Ví dụ: Tên sách 1, Tên sách 2...',
+              hint: 'Bạn có thể gửi nhiều quyển sách, điền thông tin "Tên sách 1, Tên sách 2,..." nhé.',
+            })}
+          </div>
+          {text('author', 'Tác giả *', { maxLength: 120 })}
           {text('publisher', 'Nhà xuất bản')}
           {text('year', 'Năm xuất bản', { inputMode: 'numeric', maxLength: 4, placeholder: 'Ví dụ: 2018' })}
           {text('isbn', 'ISBN', { maxLength: 17 })}
@@ -276,8 +287,21 @@ function SellForm() {
         </div>
         <div className={`field${errors.note ? ' field--error' : ''}`} style={{ marginTop: 14 }}>
           <label htmlFor="sb-note">Ghi chú thêm</label>
-          <textarea id="sb-note" className="input" rows={2} maxLength={300} value={form.note} onChange={(e) => set('note', e.target.value)} />
-          <p className="small muted" style={{ margin: '4px 0 0', textAlign: 'right' }}>{form.note.length}/300</p>
+          <textarea
+            id="sb-note"
+            className="input"
+            rows={2}
+            maxLength={300}
+            placeholder="Ví dụ: Sách 1 – ít gạch chân; Sách 2 – bìa hơi sờn..."
+            value={form.note}
+            onChange={(e) => set('note', e.target.value)}
+            aria-invalid={Boolean(errors.note)}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginTop: 4 }}>
+            <p className="small muted" style={{ margin: 0 }}>Nếu gửi nhiều quyển sách, bạn có thể ghi thêm tên sách hoặc tình trạng riêng từng cuốn tại đây.</p>
+            <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{form.note.length}/300</span>
+          </div>
+          {fieldErr('note')}
         </div>
       </section>
 

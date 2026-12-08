@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { categoryBySlug } from '../../shared/constants.js';
-import { normalize } from '../../shared/rules.js';
+import { normalize, searchBooksInList } from '../../shared/rules.js';
 import { parseJson } from '../lib/db.js';
 import { jsonError } from '../lib/http.js';
 
@@ -88,19 +88,9 @@ booksRoutes.get('/', async (c) => {
     books = books.filter((b) => !b.available);
   }
 
-  const q = normalize(c.req.query('q') || '').slice(0, 100);
-  if (q) {
-    const score = (b) => {
-      if (normalize(b.title).includes(q)) return 3;
-      if (normalize(b.author).includes(q)) return 2;
-      const other = [b.sku, b.translator, b.publisher, ...b.categories].map(normalize);
-      return other.some((f) => f.includes(q)) ? 1 : 0;
-    };
-    books = books
-      .map((b) => ({ b, s: score(b) }))
-      .filter((x) => x.s > 0)
-      .sort((x, y) => y.s - x.s || y.b.listedAt.localeCompare(x.b.listedAt))
-      .map((x) => x.b);
+  const q = c.req.query('q') || '';
+  if (normalize(q)) {
+    books = searchBooksInList(books, q);
   }
 
   return c.json({ books });

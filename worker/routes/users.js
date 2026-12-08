@@ -52,7 +52,7 @@ usersRoutes.get('/:username', async (c) => {
                 r.verified_buyer, r.helpful_count, r.reviewed_at, r.created_at,
                 b.slug AS book_slug, b.title AS book_title, b.author AS book_author
          FROM book_reviews r
-         JOIN books b ON b.sku = r.book_sku
+         JOIN books b ON b.sku = r.book_sku AND b.hidden = 0
          WHERE r.user_id = ? AND r.status = 'approved'
          ORDER BY r.created_at DESC`
       )
@@ -76,7 +76,7 @@ usersRoutes.get('/:username', async (c) => {
           .prepare(
             `SELECT b.rowid AS id, b.*
              FROM user_favorites uf
-             JOIN books b ON b.sku = uf.book_sku
+             JOIN books b ON b.sku = uf.book_sku AND b.hidden = 0
              WHERE uf.user_id = ?
              ORDER BY uf.created_at DESC`
           )

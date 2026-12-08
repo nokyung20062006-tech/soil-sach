@@ -11,6 +11,7 @@ const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_sta
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
+const hiddenSql = fs.readFileSync(new URL('../migrations/0007_admin_books_hidden.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-t10-admin-ui-32-chars!';
 
 function openTestDb({ onBeforeBatch } = {}) {
@@ -22,6 +23,7 @@ function openTestDb({ onBeforeBatch } = {}) {
   db.exec(booksRealSql);
   db.exec(diemXanhV2Sql);
   db.exec(postHelpfulSql);
+  db.exec(hiddenSql);
   return {
     raw: db,
     prepare(sql) {

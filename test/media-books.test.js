@@ -12,6 +12,7 @@ const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_sta
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
 const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
+const hiddenSql = fs.readFileSync(new URL('../migrations/0007_admin_books_hidden.sql', import.meta.url), 'utf8');
 
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
@@ -28,6 +29,7 @@ function openTestDb() {
   db.exec(booksRealSql);
   db.exec(diemXanhV2Sql);
   db.exec(postHelpfulSql);
+  db.exec(hiddenSql);
   return {
     raw: db,
     prepare(sql) {

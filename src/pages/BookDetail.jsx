@@ -53,7 +53,7 @@ export default function BookDetail() {
         if (!cancelled && data?.book) setLiveDetail({ slug, ...data });
       })
       .catch((err) => {
-        if (!cancelled && err?.status === 404) setLiveDetail({ slug, notFound: true });
+        if (!cancelled) setLiveDetail({ slug, ...(err?.status === 404 ? { notFound: true } : { failed: true }) });
       });
     return () => { cancelled = true; };
   }, [slug, user?.id]);
@@ -63,7 +63,9 @@ export default function BookDetail() {
       .then((data) => {
         if (data?.book) setLiveDetail({ slug, ...data });
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err?.status === 404) setLiveDetail({ slug, notFound: true });
+      });
   }, [slug]);
   usePollSync(['books', 'reviews'], reloadBook);
 
@@ -76,6 +78,7 @@ export default function BookDetail() {
   const matchedLive = liveDetail?.slug === slug ? liveDetail : null;
   const book = matchedLive?.notFound ? null : (matchedLive?.book || bookBySlug(slug));
 
+  if (!book && !matchedLive) return <p className="container small" style={{ padding: '48px 0' }}>Đang tải sách…</p>;
   if (!book) return <ComingSoon title="Không tìm thấy sách" />;
 
   const reviews = matchedLive?.reviews || [];
@@ -191,8 +194,12 @@ export default function BookDetail() {
 
           <div className="pdp__price">
             <span className="price" style={{ fontSize: '1.75rem' }}>{formatMoney(book.price)}</span>
-            <span className="price-old">{formatMoney(book.coverPrice)}</span>
-            <span className="badge badge--new">-{discountPercent(book)}%</span>
+            {book.coverPrice > book.price && (
+              <>
+                <span className="price-old">{formatMoney(book.coverPrice)}</span>
+                <span className="badge badge--new">-{discountPercent(book)}%</span>
+              </>
+            )}
           </div>
 
           {sold ? (

@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PostStatusBadge, TypeTag, isMediaImage } from '../components/Community.jsx';
 import { api } from '../lib/api.js';
 import { POINT_VALUE, useAuth } from '../lib/auth.jsx';
 import { refreshBooks } from '../lib/books.js';
 import { BUYBACK_STATUS, deliveryLabel } from '../lib/buyback.js';
-import { calcContentPoints, formatDate, formatMoney, formatPoints } from '../lib/format.js';
+import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
+import { calcContentPoints, formatDate, formatMoney, formatPoints, isTbd, normalize } from '../lib/format.js';
 import { ORDER_STEPS, orderStatusLabel, paymentLabel } from '../lib/orders.js';
 import { usePollSync } from '../lib/sync.js';
+import { uploadImages } from '../lib/upload.js';
+import { slugify } from '../../shared/rules.js';
 
 const TABS = [
   ['don-hang', 'Đơn hàng'],
@@ -15,6 +18,7 @@ const TABS = [
   ['danh-gia', 'Đánh giá'],
   ['cong-dong', 'Cộng đồng'],
   ['lien-he', 'Liên hệ'],
+  ['kho-sach', 'Kho sách'],
 ];
 
 const ORDER_STATUS_OPTIONS = [
@@ -29,6 +33,7 @@ const FILTERS = {
   'danh-gia': [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['approved', 'Đã duyệt'], ['rejected', 'Từ chối']],
   'cong-dong': [['', 'Tất cả'], ['pending', 'Chờ duyệt'], ['published', 'Đang hiện'], ['hidden', 'Đã ẩn']],
   'lien-he': [['', 'Tất cả'], ['new', 'Mới'], ['resolved', 'Đã xử lý']],
+  'kho-sach': [['', 'Tất cả'], ['available', 'Còn hàng'], ['sold', 'Đã bán'], ['hidden', 'Đang ẩn']],
 };
 
 const TAB_ENDPOINTS = {
@@ -37,6 +42,7 @@ const TAB_ENDPOINTS = {
   'danh-gia': ['/api/admin/reviews', 'reviews'],
   'cong-dong': ['/api/admin/community/posts', 'posts'],
   'lien-he': ['/api/admin/contact', 'messages'],
+  'kho-sach': ['/api/admin/books', 'books'],
 };
 
 const REVIEW_STATUS_LABEL = {
@@ -541,13 +547,372 @@ function ContactTab({ items, busyKey, onUpdated, setError }) {
   );
 }
 
+const BOOK_CHECKLIST = [
+  ['yellowing', 'Ố vàng', ['Không', 'Nhẹ', 'Nhiều']],
+  ['markings', 'Ghi chú, gạch chân', ['Không', 'Có']],
+  ['coverTear', 'Rách bìa', ['Không', 'Có']],
+  ['missingPages', 'Mất trang', ['Không', 'Có']],
+  ['clearPrint', 'Chữ in rõ ràng', ['Có', 'Không']],
+];
+const DEFAULT_CHECKLIST = { yellowing: 'Không', markings: 'Không', coverTear: 'Không', missingPages: 'Không', clearPrint: 'Có' };
+const BOOK_TEXT_FIELDS = [
+  ['originalTitle', 'Tên gốc'], ['authorCountry', 'Quốc gia tác giả'], ['language', 'Ngôn ngữ'], ['translator', 'Dịch giả'],
+  ['publisher', 'Nhà xuất bản'], ['year', 'Năm xuất bản'], ['pages', 'Số trang'], ['size', 'Kích thước'],
+  ['binding', 'Loại bìa'], ['isbn', 'ISBN'],
+];
+const MAX_BOOK_PHOTOS = 8;
+const todayVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const bookStr = (v) => (typeof v === 'string' && !isTbd(v) ? v : '');
+
+const blankBookForm = () => ({
+  title: '', slug: '', slugTouched: false, author: '', categories: [], condition: CONDITIONS[0].name,
+  available: true, hidden: false, price: '', coverPrice: '', priceReason: '', photos: [], flaw: '', sellerNote: '',
+  checklist: { ...DEFAULT_CHECKLIST }, listedAt: todayVn(),
+  ...Object.fromEntries(BOOK_TEXT_FIELDS.map(([k]) => [k, ''])),
+});
+
+const bookToForm = (b) => ({
+  ...blankBookForm(),
+  ...Object.fromEntries(BOOK_TEXT_FIELDS.map(([k]) => [k, bookStr(b[k])])),
+  title: b.title, slug: b.slug, slugTouched: true, author: b.author, categories: b.categories || [], condition: b.condition,
+  available: b.available, hidden: b.hidden, price: String(b.price ?? ''), coverPrice: b.coverPrice == null ? '' : String(b.coverPrice),
+  priceReason: bookStr(b.priceReason), photos: b.photos || [], flaw: bookStr(b.flaw), sellerNote: bookStr(b.sellerNote),
+  checklist: { ...DEFAULT_CHECKLIST, ...(b.checklist || {}) }, listedAt: b.listedAt || '',
+});
+
+function BookModal({ book, onClose, onSaved }) {
+  const isNew = !book;
+  const [form, setForm] = useState(() => (book ? bookToForm(book) : blankBookForm()));
+  const [initial] = useState(() => JSON.stringify(form));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const dirty = JSON.stringify(form) !== initial;
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const fieldErr = (k) => errors[k] && <p className="field__error" role="alert">{errors[k]}</p>;
+
+  const close = () => {
+    if (progress || saving) return;
+    if (dirty && !window.confirm('Bạn có thay đổi chưa lưu. Đóng và bỏ thay đổi?')) return;
+    onClose();
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.querySelector('input:not([readonly])')?.focus();
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, []);
+
+  const onTitle = (v) => setForm((f) => ({ ...f, title: v, ...(f.slugTouched ? {} : { slug: slugify(v) }) }));
+  const movePhoto = (i, to) => setForm((f) => {
+    const ph = [...f.photos];
+    [ph[i], ph[to]] = [ph[to], ph[i]];
+    return { ...f, photos: ph };
+  });
+  const setCover = (i) => setForm((f) => ({ ...f, photos: [f.photos[i], ...f.photos.filter((_, j) => j !== i)] }));
+
+  const onFiles = async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, MAX_BOOK_PHOTOS - form.photos.length);
+    e.target.value = '';
+    if (!files.length) return;
+    setProgress({ done: 0, total: files.length });
+    setErrors((cur) => ({ ...cur, photos: undefined }));
+    try {
+      const { error } = await uploadImages(files, {
+        scope: 'books',
+        ...(book ? { sku: book.sku } : {}),
+        allowedTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
+        onEach: (url) => setForm((f) => ({ ...f, photos: [...f.photos, url].slice(0, MAX_BOOK_PHOTOS) })),
+        onProgress: (done, total) => setProgress({ done, total }),
+      });
+      if (error) setErrors((cur) => ({ ...cur, photos: error }));
+    } catch (err) {
+      setErrors((cur) => ({ ...cur, photos: err?.message || 'Không thể tải ảnh lên.' }));
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving || progress) return;
+    const payload = {
+      title: form.title, author: form.author, categories: form.categories, condition: form.condition,
+      available: form.available, hidden: form.hidden, price: form.price === '' ? null : Number(form.price),
+      coverPrice: form.coverPrice === '' ? null : Number(form.coverPrice), priceReason: form.priceReason,
+      photos: form.photos, flaw: form.flaw, sellerNote: form.sellerNote, checklist: form.checklist, listedAt: form.listedAt,
+      slug: isNew && !form.slugTouched ? '' : form.slug,
+      ...Object.fromEntries(BOOK_TEXT_FIELDS.map(([k]) => [k, form[k]])),
+    };
+    setSaving(true);
+    setErrors({});
+    try {
+      const url = isNew ? '/api/admin/books' : `/api/admin/books/${encodeURIComponent(book.sku)}`;
+      await api(url, { method: isNew ? 'POST' : 'PATCH', body: payload });
+      onSaved();
+    } catch (err) {
+      setErrors({ ...(err?.fieldErrors || {}), form: err?.message || 'Không thể lưu sách.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const text = (k, label, props = {}) => (
+    <div className={`field${errors[k] ? ' field--error' : ''}`}>
+      <label htmlFor={`bk-${k}`}>{label}</label>
+      <input id={`bk-${k}`} className="input" value={form[k]} onChange={(e) => set(k, e.target.value)} {...props} />
+      {fieldErr(k)}
+    </div>
+  );
+
+  return (
+    <div className="bk-modal" ref={dialogRef} role="dialog" aria-modal="true" aria-label={isNew ? 'Thêm sách mới' : `Sửa sách ${book.sku}`}>
+      <form className="bk-modal__box" onSubmit={submit} noValidate>
+        <div className="bk-modal__head">
+          <h2 style={{ margin: 0 }}>{isNew ? 'Thêm sách mới' : `Sửa sách ${book.sku}`}</h2>
+          <button type="button" className="btn btn--small" disabled={saving || Boolean(progress)} onClick={close}>Đóng</button>
+        </div>
+        <div className="bk-modal__body">
+          <h3 className="form-subhead">Thông tin chính</h3>
+          <div className="form-grid form-grid--2">
+            <div className="field"><label htmlFor="bk-sku">Mã SKU</label><input id="bk-sku" className="input" readOnly value={book ? book.sku : 'Tự sinh khi lưu'} /></div>
+            <div className={`field${errors.title ? ' field--error' : ''}`}>
+              <label htmlFor="bk-title">Tên sách <span className="req">*</span></label>
+              <input id="bk-title" className="input" value={form.title} onChange={(e) => onTitle(e.target.value)} />
+              {fieldErr('title')}
+            </div>
+            <div className={`field${errors.slug ? ' field--error' : ''}`}>
+              <label htmlFor="bk-slug">Slug</label>
+              <input id="bk-slug" className="input" value={form.slug} onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value, slugTouched: true }))} />
+              <p className="small muted" style={{ margin: '4px 0 0' }}>/book/{form.slug || '…'}</p>
+              {fieldErr('slug')}
+            </div>
+            {text('author', 'Tác giả *')}
+          </div>
+
+          <fieldset className="filter-group" style={{ marginTop: 12 }}>
+            <legend>Thể loại *</legend>
+            <div className="chips">
+              {CATEGORIES.map((c) => {
+                const on = form.categories.includes(c.name);
+                return (
+                  <button type="button" key={c.slug} className={`chip${on ? ' active' : ''}`} aria-pressed={on}
+                    onClick={() => set('categories', on ? form.categories.filter((x) => x !== c.name) : [...form.categories, c.name])}>
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+            {fieldErr('categories')}
+          </fieldset>
+
+          <div className="form-grid form-grid--2" style={{ marginTop: 12 }}>
+            <div className={`field${errors.condition ? ' field--error' : ''}`}>
+              <label htmlFor="bk-condition">Tình trạng *</label>
+              <select id="bk-condition" className="input" value={form.condition} onChange={(e) => set('condition', e.target.value)}>
+                {CONDITIONS.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+              </select>
+              {fieldErr('condition')}
+            </div>
+            <div className="field">
+              <label htmlFor="bk-available">Trạng thái bán</label>
+              <select id="bk-available" className="input" value={form.available ? '1' : '0'} onChange={(e) => set('available', e.target.value === '1')}>
+                <option value="1">Còn hàng</option>
+                <option value="0">ĐÃ BÁN</option>
+              </select>
+              {fieldErr('available')}
+            </div>
+            <div className="field">
+              <label htmlFor="bk-hidden">Hiển thị trên cửa hàng</label>
+              <select id="bk-hidden" className="input" value={form.hidden ? '1' : '0'} onChange={(e) => set('hidden', e.target.value === '1')}>
+                <option value="0">Đang hiện</option>
+                <option value="1">Đang ẩn</option>
+              </select>
+            </div>
+            {text('listedAt', 'Ngày lên kệ', { type: 'date' })}
+          </div>
+
+          <h3 className="form-subhead">Giá</h3>
+          <div className="form-grid form-grid--2">
+            {text('price', 'Giá bán (đ) *', { type: 'number', min: 1, inputMode: 'numeric' })}
+            {text('coverPrice', 'Giá bìa (đ)', { type: 'number', min: 0, inputMode: 'numeric' })}
+            <div className="form-grid__full">{text('priceReason', 'Lý do giá')}</div>
+          </div>
+
+          <h3 className="form-subhead">Ảnh ({form.photos.length}/{MAX_BOOK_PHOTOS}) — ảnh số 1 là ảnh bìa</h3>
+          <div className="bk-photos">
+            {form.photos.map((src, i) => (
+              <div key={`${src}-${i}`} className="bk-photo">
+                <img src={src} alt={`Ảnh ${i + 1}`} />
+                {i === 0 && <span className="status-pill bk-photo__cover">Bìa</span>}
+                <div className="bk-photo__ops">
+                  {i > 0 && <button type="button" className="btn btn--small" onClick={() => setCover(i)}>Đặt làm bìa</button>}
+                  <button type="button" className="btn btn--small" aria-label="Chuyển sang trái" disabled={i === 0} onClick={() => movePhoto(i, i - 1)}>←</button>
+                  <button type="button" className="btn btn--small" aria-label="Chuyển sang phải" disabled={i === form.photos.length - 1} onClick={() => movePhoto(i, i + 1)}>→</button>
+                  <button type="button" className="btn btn--small" aria-label="Gỡ ảnh" onClick={() => set('photos', form.photos.filter((_, j) => j !== i))}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={onFiles}
+            disabled={Boolean(progress) || form.photos.length >= MAX_BOOK_PHOTOS} aria-label="Tải ảnh sách lên" />
+          {progress && <p className="small muted" role="status">Đang tải ảnh {progress.done}/{progress.total}…</p>}
+          {fieldErr('photos')}
+
+          <h3 className="form-subhead">Tình trạng chi tiết</h3>
+          <div className="form-grid form-grid--2">
+            <div className={`field${errors.flaw ? ' field--error' : ''}`}>
+              <label htmlFor="bk-flaw">Lỗi nổi bật</label>
+              <input id="bk-flaw" className="input" value={form.flaw} onChange={(e) => set('flaw', e.target.value)} />
+              {fieldErr('flaw')}
+            </div>
+            <div className={`field form-grid__full${errors.sellerNote ? ' field--error' : ''}`}>
+              <label htmlFor="bk-note">Mô tả / ghi chú của người bán</label>
+              <textarea id="bk-note" className="input" rows={3} value={form.sellerNote} onChange={(e) => set('sellerNote', e.target.value)} />
+              {fieldErr('sellerNote')}
+            </div>
+            {BOOK_CHECKLIST.map(([k, label, opts]) => (
+              <div className="field" key={k}>
+                <label htmlFor={`bk-cl-${k}`}>{label}</label>
+                <select id={`bk-cl-${k}`} className="input" value={form.checklist[k]}
+                  onChange={(e) => set('checklist', { ...form.checklist, [k]: e.target.value })}>
+                  {(opts.includes(form.checklist[k]) ? opts : [form.checklist[k], ...opts]).map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+          {fieldErr('checklist')}
+
+          <h3 className="form-subhead">Thông tin xuất bản</h3>
+          <div className="form-grid form-grid--2">
+            {BOOK_TEXT_FIELDS.map(([k, label]) => <div key={k}>{text(k, label)}</div>)}
+          </div>
+        </div>
+        <div className="bk-modal__foot">
+          {errors.form && <p className="field__error" role="alert" style={{ margin: 0, flex: 1 }}>{errors.form}</p>}
+          <button type="button" className="btn" disabled={saving || Boolean(progress)} onClick={close}>Hủy</button>
+          <button type="submit" className="btn btn--primary" disabled={saving || Boolean(progress)}>
+            {saving ? 'Đang lưu…' : progress ? 'Đang tải ảnh…' : 'Lưu sách'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function BooksTab({ items, onReload, setError }) {
+  const [q, setQ] = useState('');
+  const [busySku, setBusySku] = useState('');
+  const [editing, setEditing] = useState(undefined); // undefined: đóng, null: thêm mới, object: sửa
+  const needle = normalize(q);
+  const shown = needle
+    ? items.filter((b) => [b.title, b.author, b.sku, b.slug, b.isbn, b.translator, b.publisher].some((f) => normalize(f || '').includes(needle)))
+    : items;
+
+  const quick = async (b, patch) => {
+    if (busySku) return;
+    setBusySku(b.sku);
+    setError('');
+    try {
+      await api(`/api/admin/books/${encodeURIComponent(b.sku)}`, { method: 'PATCH', body: patch });
+      refreshBooks();
+      onReload();
+    } catch (err) {
+      setError(err?.message || 'Không thể cập nhật sách.');
+    } finally {
+      setBusySku('');
+    }
+  };
+  const actions = (b) => (
+    <div className="admin-actions bk-actions">
+      <button type="button" className="btn btn--small" onClick={() => setEditing(b)}>Sửa</button>
+      <button type="button" className="btn btn--small" disabled={Boolean(busySku)} onClick={() => quick(b, { available: !b.available })}>
+        {b.available ? 'Đánh dấu ĐÃ BÁN' : 'Còn hàng'}
+      </button>
+      <button type="button" className="btn btn--small" disabled={Boolean(busySku)} onClick={() => quick(b, { hidden: !b.hidden })}>{b.hidden ? 'Hiện' : 'Ẩn'}</button>
+      <Link className="btn btn--small" to={`/book/${b.slug}`} target="_blank">Xem</Link>
+    </div>
+  );
+  const status = (b) => (
+    <span className="admin-badges">
+      <span className={`status-pill${b.available ? '' : ' closed'}`}>{b.available ? 'Còn hàng' : 'ĐÃ BÁN'}</span>
+      {b.hidden && <span className="status-pill closed">Đang ẩn</span>}
+    </span>
+  );
+  const thumb = (b) => (b.cover ? <img className="bk-thumb" src={b.cover} alt="" /> : <span className="bk-thumb bk-thumb--empty" aria-hidden="true" />);
+  const price = (b) => (
+    <>
+      <strong>{formatMoney(b.price)}</strong>
+      {b.coverPrice > b.price && <span className="small muted"> / bìa {formatMoney(b.coverPrice)}</span>}
+    </>
+  );
+
+  return (
+    <>
+      <div className="admin-actions" style={{ borderTop: 0, paddingTop: 0, marginBottom: 16 }}>
+        <input className="input admin-reason" type="search" placeholder="Tìm theo tên, tác giả, mã, slug, ISBN…" aria-label="Tìm sách" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="btn btn--primary" onClick={() => setEditing(null)}>+ Thêm sách mới</button>
+      </div>
+      {shown.length === 0 ? (
+        <div className="panel"><p className="muted" style={{ margin: 0 }}>Không có sách nào phù hợp.</p></div>
+      ) : (
+        <>
+          <div className="table-wrap bk-table">
+            <table className="table">
+              <thead><tr><th>Ảnh</th><th>Mã &amp; Slug</th><th>Sách</th><th>Giá</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                {shown.map((b) => (
+                  <tr key={b.sku}>
+                    <td>{thumb(b)}</td>
+                    <td><strong>{b.sku}</strong><div className="small muted">{b.slug}</div></td>
+                    <td><strong>{b.title}</strong><div className="small">{b.author}</div><div className="small muted">{(b.categories || []).join(', ')} · {b.condition}</div></td>
+                    <td>{price(b)}</td>
+                    <td>{status(b)}</td>
+                    <td>{actions(b)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="admin-list bk-cards">
+            {shown.map((b) => (
+              <article key={b.sku} className="panel admin-row">
+                <div className="bk-card__top">
+                  {thumb(b)}
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{b.title}</strong>
+                    <div className="small">{b.author}</div>
+                    <div className="small muted">{b.sku} · {b.condition}</div>
+                  </div>
+                </div>
+                <div>{price(b)} {status(b)}</div>
+                {actions(b)}
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+      {editing !== undefined && (
+        <BookModal book={editing} onClose={() => setEditing(undefined)}
+          onSaved={() => { setEditing(undefined); refreshBooks(); onReload(); }} />
+      )}
+    </>
+  );
+}
 export default function Admin() {
   const { user, authReady, openModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const tab = TABS.some(([k]) => k === rawTab) ? rawTab : 'don-hang';
 
-  const [filters, setFilters] = useState({ 'don-hang': '', 'thu-mua': '', 'danh-gia': '', 'cong-dong': '', 'lien-he': '' });
+  const [filters, setFilters] = useState({ 'don-hang': '', 'thu-mua': '', 'danh-gia': '', 'cong-dong': '', 'lien-he': '', 'kho-sach': '' });
   const [loaded, setLoaded] = useState({ tab: '', items: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -559,7 +924,7 @@ export default function Admin() {
   const items = loaded.tab === tab ? loaded.items : [];
   const waitingTab = loading || (!error && loaded.tab !== tab);
 
-  usePollSync(['orders', 'buybacks', 'reviews', 'community'], () => {
+  usePollSync(['orders', 'buybacks', 'reviews', 'community', 'books'], () => {
     if (isAdmin && tab !== 'lien-he') setReloadTick((n) => n + 1);
   });
 
@@ -650,7 +1015,7 @@ export default function Admin() {
         <div className="section-head">
           <div>
             <h1>Quản trị Soil Sách</h1>
-            <p className="muted">Xử lý đơn hàng, thu mua sách, đánh giá, cộng đồng và liên hệ.</p>
+            <p className="muted">Xử lý đơn hàng, thu mua sách, đánh giá, cộng đồng, liên hệ và kho sách.</p>
           </div>
           <button type="button" className="btn btn--small" disabled={loading} onClick={() => setReloadTick((n) => n + 1)}>
             {loading ? 'Đang tải...' : 'Làm mới'}
@@ -687,7 +1052,9 @@ export default function Admin() {
 
         {error && <p className="alert" role="alert">{error}</p>}
 
-        {waitingTab && items.length === 0 ? (
+        {tab === 'kho-sach' && loaded.tab === tab ? (
+          <BooksTab items={items} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
+        ) : waitingTab && items.length === 0 ? (
           <p className="muted">Đang tải danh sách...</p>
         ) : items.length === 0 ? (
           <div className="panel"><p className="muted" style={{ margin: 0 }}>Không có mục nào phù hợp bộ lọc hiện tại.</p></div>

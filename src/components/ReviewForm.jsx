@@ -8,6 +8,7 @@ import {
 } from '../../shared/constants.js';
 import { api } from '../lib/api.js';
 import { calcContentPoints } from '../lib/format.js';
+import { uploadImages } from '../lib/upload.js';
 
 const MAX_REVIEW_IMAGES = 3;
 const MAX_IMAGE_BYTES = LIMITS.imageMB * 1024 * 1024;
@@ -18,33 +19,30 @@ export default function ReviewForm({ book, onDone, onCancel }) {
   const [text, setText] = useState('');
   const [images, setImages] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
   const addImages = async (files) => {
     const list = [...files].slice(0, Math.max(0, MAX_REVIEW_IMAGES - images.length));
     if (!list.length) return;
-    const bad = list.find((f) => !ALLOWED_TYPES.has(f.type) || f.size > MAX_IMAGE_BYTES);
-    if (bad) {
-      setErrors((e) => ({ ...e, images: `Mỗi ảnh tối đa ${LIMITS.imageMB}MB, định dạng JPG, PNG hoặc WebP.` }));
-      return;
-    }
     setUploading(true);
+    setUploadProgress({ done: 0, total: list.length });
     setErrors((e) => ({ ...e, images: undefined, form: undefined }));
     try {
-      const uploaded = [];
-      for (const file of list) {
-        const fd = new FormData();
-        fd.append('scope', 'reviews');
-        fd.append('file', file);
-        const res = await api('/api/uploads', { method: 'POST', body: fd });
-        uploaded.push(res.url);
-      }
-      setImages((prev) => [...prev, ...uploaded].slice(0, MAX_REVIEW_IMAGES));
+      const { error } = await uploadImages(list, {
+        scope: 'reviews',
+        maxBytes: MAX_IMAGE_BYTES,
+        allowedTypes: ALLOWED_TYPES,
+        onEach: (url) => setImages((prev) => [...prev, url].slice(0, MAX_REVIEW_IMAGES)),
+        onProgress: (done, total) => setUploadProgress({ done, total }),
+      });
+      if (error) setErrors((e) => ({ ...e, images: error }));
     } catch (err) {
       setErrors((e) => ({ ...e, images: err?.message || 'Không thể tải ảnh lên.' }));
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -98,7 +96,9 @@ export default function ReviewForm({ book, onDone, onCancel }) {
 
       <div style={{ marginTop: 12 }}>
         <label className="btn btn--small" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
-          {uploading ? 'Đang tải ảnh...' : `Thêm ảnh (${images.length}/${MAX_REVIEW_IMAGES})`}
+          {uploading
+            ? (uploadProgress?.total ? `Đang tải ảnh (${uploadProgress.done}/${uploadProgress.total})...` : 'Đang tải ảnh...')
+            : `Thêm ảnh (${images.length}/${MAX_REVIEW_IMAGES})`}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -119,7 +119,15 @@ export default function ReviewForm({ book, onDone, onCancel }) {
             {images.map((src, i) => (
               <div key={src} className="photo-slot filled" style={{ width: 72, height: 72 }}>
                 <img src={src} alt={`Ảnh đánh giá ${i + 1}`} className="img-placeholder" style={{ width: 72, height: 72, objectFit: 'cover', padding: 0 }} />
-                <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => setImages(images.filter((_, j) => j !== i))}>×</button>
+                <button
+                  type="button"
+                  className="photo-slot__x"
+                  aria-label={`Xóa ảnh ${i + 1}`}
+                  disabled={uploading || submitting}
+                  onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
               </div>
             ))}
           </div>

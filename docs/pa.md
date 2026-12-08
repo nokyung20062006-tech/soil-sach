@@ -419,7 +419,7 @@ Bạn có thể lựa chọn những cuốn sách yêu thích, thêm vào giỏ 
 
 Một đơn hàng chỉ được xem là ghi nhận thành công sau khi bạn hoàn tất thao tác đặt hàng và nhận được thông báo xác nhận từ Soil Sách. Trong một số trường hợp, chúng mình có thể liên hệ để xác nhận lại thông tin trước khi xử lý đơn.
 
-Mỗi đầu sách cũ tại Soil Sách chỉ có đúng một cuốn, nên tình trạng còn hàng có thể thay đổi ngay trong lúc bạn mua sắm. Bạn có thể mua mà không cần tài khoản. Nếu sản phẩm không còn khả dụng hoặc phát sinh sai lệch về tồn kho, Soil Sách sẽ chủ động thông báo và trao đổi với bạn về phương án phù hợp trước khi tiếp tục xử lý đơn hàng.
+Bạn có thể mua mà không cần tài khoản. Nếu sản phẩm không còn khả dụng hoặc phát sinh sai lệch về tồn kho, Soil Sách sẽ chủ động thông báo và trao đổi với bạn về phương án phù hợp trước khi tiếp tục xử lý đơn hàng.
 
 ### 4. Giá bán và thanh toán
 
@@ -457,7 +457,7 @@ Chúng mình mong muốn Soil Sách luôn là một nơi văn minh và tích c�
 
 ### 8. Điểm Xanh
 
-Điểm Xanh là chương trình tích lũy điểm thưởng của Soil Sách, được xây dựng nhằm khuyến khích người dùng chia sẻ trải nghiệm và góp phần kéo dài vòng đời của những cuốn sách. Bạn có thể tích lũy điểm thông qua các hoạt động hợp lệ như: viết đánh giá sách được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi kèm ảnh thật của cuốn sách, tối đa 150 điểm; **+5 điểm** cho mỗi lượt người đọc khác đánh dấu Hữu ích), viết bài chia sẻ trong Cộng đồng được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi có ảnh, tối đa 150 điểm và mỗi bài nhận thưởng tối đa 1 lần), hoặc hoàn tất giao dịch bán lại sách cho Soil Sách theo chương trình thu mua. Điểm Xanh chỉ dùng được khi bạn đã đăng nhập.
+Điểm Xanh là chương trình tích lũy điểm thưởng của Soil Sách, được xây dựng nhằm khuyến khích người dùng chia sẻ trải nghiệm và góp phần kéo dài vòng đời của những cuốn sách. Bạn có thể tích lũy điểm thông qua các hoạt động hợp lệ như: viết đánh giá sách được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi kèm ảnh thật của cuốn sách, tối đa 150 điểm; **+5 điểm** cho mỗi lượt người đọc khác đánh dấu Hữu ích), viết bài chia sẻ trong Cộng đồng được duyệt (**+100 điểm** khi bài trên 600 ký tự, **+50 điểm** khi có ảnh, tối đa 150 điểm và mỗi bài nhận thưởng tối đa 1 lần; **+5 điểm** cho mỗi lượt bình chọn Hữu ích từ người đọc khác), hoặc hoàn tất giao dịch bán lại sách cho Soil Sách theo chương trình thu mua. Điểm Xanh chỉ dùng được khi bạn đã đăng nhập.
 
 Theo quy đổi của Soil Sách, **100 Điểm Xanh tương đương 1.000đ** (1 điểm = 10đ). Điểm có thể được sử dụng để giảm giá trị sách trong đơn hàng tiếp theo. Mỗi đơn hàng được sử dụng tối đa số điểm tương đương **20% giá trị tiền sách trước phí vận chuyển**. Điểm Xanh không được quy đổi thành tiền mặt hoặc chuyển nhượng cho tài khoản khác.
 

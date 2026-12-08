@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import BookCard from '../components/BookCard.jsx';
 import { Avatar, ConfirmDialog, Icon } from '../components/ui.jsx';
-import { api } from '../lib/api.js';
 import { POINT_VALUE, POINTS_MAX_RATIO, pointsBalance, useAuth } from '../lib/auth.jsx';
 import { bookBySku, useBooks } from '../lib/books.js';
 import { useCart } from '../lib/cart.jsx';
@@ -13,6 +12,7 @@ import { usePollSync } from '../lib/sync.js';
 import { BuybackRequests } from './SellBack.jsx';
 import { HiddenNotice, PostComposer, PostStatusBadge, TypeTag } from '../components/Community.jsx';
 import { deletePost, postsByAuthor, refreshCommunity, useCommunity } from '../lib/community.js';
+import { uploadImages } from '../lib/upload.js';
 
 // Tài khoản – docs/page-specs.md mục 4.4–4.7.
 const SECTIONS = [
@@ -72,22 +72,21 @@ function Profile({ setDirty }) {
     e.target.value = '';
     if (!file) return;
     setErrors((x) => ({ ...x, avatar: undefined }));
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      setErrors((x) => ({ ...x, avatar: 'Ảnh đại diện chỉ hỗ trợ định dạng JPG hoặc PNG.' }));
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setErrors((x) => ({ ...x, avatar: 'Ảnh đại diện tối đa 2MB.' }));
-      return;
-    }
     setUploadingAvatar(true);
     try {
-      const fd = new FormData();
-      fd.append('scope', 'avatars');
-      fd.append('file', file);
-      const res = await api('/api/uploads', { method: 'POST', body: fd });
-      const updated = await updateProfile({ avatar: res.url });
-      setForm((f) => ({ ...f, avatar: updated?.avatar ?? res.url }));
+      const { urls, error } = await uploadImages([file], {
+        scope: 'avatars',
+        maxDim: 512,
+        maxBytes: 2 * 1024 * 1024,
+        allowedTypes: new Set(['image/jpeg', 'image/png']),
+        concurrency: 1,
+      });
+      if (error || !urls[0]) {
+        setErrors((x) => ({ ...x, avatar: error || 'Không thể tải ảnh đại diện lên.' }));
+        return;
+      }
+      const updated = await updateProfile({ avatar: urls[0] });
+      setForm((f) => ({ ...f, avatar: updated?.avatar ?? urls[0] }));
       setSaved(true);
     } catch (err) {
       setErrors((x) => ({ ...x, avatar: err?.message || 'Không thể tải ảnh đại diện lên.' }));
@@ -483,7 +482,7 @@ function MyPosts() {
               <div className="my-posts__meta small muted">
                 <TypeTag type={p.type} />
                 <PostStatusBadge status={p.status} />
-                Đăng ngày {formatDate(p.createdAt)} · {p.likesCount ?? 0} lượt thích · {p.commentsCount ?? 0} bình luận
+                Đăng ngày {formatDate(p.createdAt)} · {p.likesCount ?? 0} lượt hữu ích · {p.commentsCount ?? 0} bình luận
               </div>
               <HiddenNotice status={p.status} />
               <Link to={`/cong-dong/${p.id}`} className="post__link">

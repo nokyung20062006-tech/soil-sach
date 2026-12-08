@@ -190,7 +190,7 @@ Trạng thái lấy từ dữ liệu, không phải nội dung tĩnh. Khi Soil S
 | Ảnh | Tối đa 4 ảnh, lưới 2 cột. Dùng placeholder khi chưa có ảnh thật |
 | Sách gắn kèm | Nếu có, hiện dòng "Sách: [tên] · [mã SOIL-xxx]" bấm được dẫn đến trang chi tiết sách |
 | Hashtag | Tối đa 3 hashtag, bấm để lọc |
-| Thanh tương tác | Số lượt thích, số bình luận, nút "Thích", nút "Bình luận", nút "Chia sẻ liên kết" |
+| Thanh tương tác | Số lượt hữu ích, số bình luận, nút "Hữu ích" (+5 Điểm Xanh cho tác giả bài viết, ẩn với tác giả), nút "Bình luận", nút "Chia sẻ liên kết" |
 
 **Chi tiết bài đăng** (bấm vào card): nội dung đầy đủ, toàn bộ ảnh (gallery như trang chi tiết sách), danh sách bình luận, ô viết bình luận ở cuối.
 
@@ -305,7 +305,7 @@ Nút "Lưu thay đổi" (Burgundy), nút "Hủy" (viền Burgundy). Khi chưa l�
 ### **4.6. Điểm Xanh (trong Tài khoản)**
 
 - **Số dư:** con số lớn, quy đổi "tương đương [số] đ" (100 điểm = 1.000đ, tức 1 điểm = 10đ).
-- **Lịch sử:** bảng gồm ngày, nội dung, số điểm (+ hoặc −), hạn dùng. Nội dung lấy từ nguồn: đánh giá sách được duyệt (+100 khi > 600 ký tự, +50 khi có ảnh thật, tối đa 150), lượt Hữu ích trên đánh giá (+5/lượt), bài viết Cộng đồng được duyệt (+100 khi > 600 ký tự, +50 khi có ảnh, tối đa 150 và mỗi bài tối đa 1 lần), thu mua hoàn tất (theo đề xuất), dùng khi thanh toán (−), hoàn điểm khi hủy đơn.
+- **Lịch sử:** bảng gồm ngày, nội dung, số điểm (+ hoặc −), hạn dùng. Nội dung lấy từ nguồn: đánh giá sách được duyệt (+100 khi > 600 ký tự, +50 khi có ảnh thật, tối đa 150), lượt Hữu ích trên đánh giá (+5/lượt), bài viết Cộng đồng được duyệt (+100 khi > 600 ký tự, +50 khi có ảnh, tối đa 150 và mỗi bài tối đa 1 lần), lượt Hữu ích trên bài viết Cộng đồng (+5/lượt), thu mua hoàn tất (theo đề xuất), dùng khi thanh toán (−), hoàn điểm khi hủy đơn.
 - **Điểm sắp hết hạn:** khối nhắc khi có điểm còn dưới 30 ngày. [TBD: xác nhận có nhắc hay không]
 - **Cách dùng:** nút "Mua sách" → Tất cả sách. Dòng nhắc: "100 Điểm Xanh = 1.000đ (1 điểm = 10đ). Điểm Xanh dùng tối đa 20% giá trị sách mỗi đơn, không đổi thành tiền mặt."
 - Dữ liệu điểm chỉ thay đổi khi Soil Sách duyệt hoặc khi đơn thay đổi trạng thái, không tự sửa được trên giao diện.

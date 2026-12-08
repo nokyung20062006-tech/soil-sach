@@ -172,14 +172,6 @@ export async function fetchPostDetail(postId) {
   return data;
 }
 
-export async function uploadCommunityImage(file) {
-  const fd = new FormData();
-  fd.append('scope', 'community');
-  fd.append('file', file);
-  const data = await api('/api/uploads', { method: 'POST', body: fd });
-  return data.url;
-}
-
 export async function createPost(d) {
   const data = await api('/api/community/posts', {
     method: 'POST',

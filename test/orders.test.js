@@ -11,6 +11,7 @@ const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.me
 const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
+const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-orders-32-chars-minimum!';
 
 function openTestDb({ onBeforeBatch } = {}) {
@@ -21,6 +22,7 @@ function openTestDb({ onBeforeBatch } = {}) {
   db.exec(contactStatusSql);
   db.exec(booksRealSql);
   db.exec(diemXanhV2Sql);
+  db.exec(postHelpfulSql);
   return {
     raw: db,
     batchCalls: 0,

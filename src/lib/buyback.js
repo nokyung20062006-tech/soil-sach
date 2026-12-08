@@ -41,14 +41,6 @@ export async function actBuyback(id, action, cancelReason) {
   return data.request;
 }
 
-export async function uploadBuybackPhoto(file) {
-  const fd = new FormData();
-  fd.append('scope', 'buybacks');
-  fd.append('file', file);
-  const data = await api('/api/uploads', { method: 'POST', body: fd });
-  return data.url;
-}
-
 // Nháp lưu theo từng tài khoản.
 export const loadDraft = (userId) => {
   try {

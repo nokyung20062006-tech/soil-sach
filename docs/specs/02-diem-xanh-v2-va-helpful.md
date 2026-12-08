@@ -35,3 +35,5 @@ Cập nhật đơn vị và cơ chế tích lũy **Điểm Xanh** theo bảng qu
 - `moderateReview` (`worker/routes/reviews.js`): tính `calcContentPoints(row.body, images)`; khi `0` điểm chỉ cập nhật `status = 'approved'`, không chèn `point_transactions` `delta = 0`.
 - `POST /api/admin/community/posts/:id/moderate`: xét thưởng khi `nextStatus === 'published' && row.status === 'pending' && Number(row.points_awarded || 0) === 0`; batch atomic kèm guard `WHERE EXISTS (... status = 'pending' AND points_awarded = 0)` + `idx_points_unique_grant`; giữ nguyên `updated_at`.
 - `POST /api/demo/reset` & demo advance (`worker/routes/demo.js`): xóa `review_helpful` khi reset, `points_balance = 3000`, `offerPoints = 2000`.
+
+> **Mở rộng ở `T16` ([Spec 03](03-feedback2-upload-va-cong-dong-huu-ich.md)):** Áp dụng cơ chế bình chọn **Hữu ích** 1 chiều (`+5` Điểm Xanh, hạn `12` tháng) cho cả bài viết Cộng đồng đã `published` qua `POST /api/community/posts/:id/like` (`ref_type = 'post_helpful'`, `migrations/0006_post_helpful_points.sql`).

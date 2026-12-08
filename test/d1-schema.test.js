@@ -9,6 +9,7 @@ const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.me
 const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
+const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
 
 function openDb() {
   const db = new DatabaseSync(':memory:');
@@ -224,4 +225,24 @@ test('0005_diem_xanh_v2.sql tạo review_helpful, thêm cột, quy đổi x100 �
     stmt.run(`pt-${refType}-1`, refType, refId);
     assert.throws(() => stmt.run(`pt-${refType}-2`, refType, refId), /UNIQUE constraint failed/);
   }
+});
+
+test('0006_post_helpful_points.sql tạo idx_points_unique_grant chặn trùng ref_type = post_helpful', () => {
+  const db = openDb();
+  db.exec(seedSql);
+  db.exec(contactStatusSql);
+  db.exec(booksRealSql);
+  db.exec(diemXanhV2Sql);
+  db.exec(postHelpfulSql);
+
+  const stmt = db.prepare(
+    `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES (?, 'demo-minhanh', 5, 'Bài viết cộng đồng nhận lượt hữu ích', 'post_helpful', ?)`
+  );
+  stmt.run('pt-post-helpful-1', 'p2:demo-ngocdiep');
+  assert.throws(() => stmt.run('pt-post-helpful-2', 'p2:demo-ngocdiep'), /UNIQUE constraint failed/);
+
+  // Giao dịch âm (hoàn/trừ) không bị chặn bởi partial unique index WHERE delta > 0
+  db.prepare(
+    `INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id) VALUES ('pt-post-helpful-neg', 'demo-minhanh', -5, 'Điều chỉnh', 'post_helpful', 'p2:demo-ngocdiep')`
+  ).run();
 });

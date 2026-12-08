@@ -10,9 +10,10 @@ const seedSql = fs.readFileSync(new URL('../migrations/0002_seed.sql', import.me
 const contactStatusSql = fs.readFileSync(new URL('../migrations/0003_contact_status.sql', import.meta.url), 'utf8');
 const booksRealSql = fs.readFileSync(new URL('../migrations/0004_books_real_data.sql', import.meta.url), 'utf8');
 const diemXanhV2Sql = fs.readFileSync(new URL('../migrations/0005_diem_xanh_v2.sql', import.meta.url), 'utf8');
+const postHelpfulSql = fs.readFileSync(new URL('../migrations/0006_post_helpful_points.sql', import.meta.url), 'utf8');
 const SECRET = 'test-secret-community-32-chars-minimum!';
 
-function openTestDb() {
+function openTestDb({ onBeforeBatch } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(initSql);
@@ -20,6 +21,7 @@ function openTestDb() {
   db.exec(contactStatusSql);
   db.exec(booksRealSql);
   db.exec(diemXanhV2Sql);
+  db.exec(postHelpfulSql);
   return {
     raw: db,
     prepare(sql) {
@@ -45,6 +47,7 @@ function openTestDb() {
       return stmt;
     },
     async batch(stmts) {
+      if (onBeforeBatch) await onBeforeBatch(db);
       db.exec('BEGIN IMMEDIATE');
       try {
         const results = stmts.map((s) => s.runSync());
@@ -353,19 +356,40 @@ test('PATCH/DELETE phân quyền 403, kiểm duyệt pending/hidden chặn tươ
   }, env);
   assert.equal(reapproveRes.status, 200);
 
-  // Toggle like bài viết
+  // OP (Minh Anh) tự đánh dấu hữu ích bài của mình -> 403
+  const selfVote = await app.request(`/api/community/posts/${post.id}/like`, {
+    method: 'POST',
+    headers: { Cookie: minhAnhCookie },
+  }, env);
+  assert.equal(selfVote.status, 403);
+
+  // Người khác (Ngọc Diệp) đánh dấu hữu ích -> 200, +5 Điểm Xanh hạn 12 tháng, bump sync_markers('community')
+  const balBefore = db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance;
+  const syncBefore = db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'community'").get().version;
   const like1 = await app.request(`/api/community/posts/${post.id}/like`, {
     method: 'POST',
     headers: { Cookie: ngocDiepCookie },
   }, env);
   assert.equal(like1.status, 200);
-  assert.deepEqual(await like1.json(), { liked: true, likesCount: 1 });
+  assert.deepEqual(await like1.json(), { liked: true, helpful: true, likesCount: 1 });
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, balBefore + 5);
+  assert.equal(db.raw.prepare("SELECT version FROM sync_markers WHERE scope = 'community'").get().version, syncBefore + 1);
 
+  const tx = db.raw
+    .prepare("SELECT delta, expires_at, created_at FROM point_transactions WHERE ref_type = 'post_helpful' AND ref_id = ?")
+    .get(`${post.id}:demo-ngocdiep`);
+  assert.equal(tx.delta, 5);
+  const expectedExp = new Date(tx.created_at);
+  expectedExp.setUTCMonth(expectedExp.getUTCMonth() + 12);
+  assert.equal(tx.expires_at, expectedExp.toISOString());
+
+  // Bấm lần 2 từ cùng user -> 409, không cộng thêm điểm
   const like2 = await app.request(`/api/community/posts/${post.id}/like`, {
     method: 'POST',
     headers: { Cookie: ngocDiepCookie },
   }, env);
-  assert.deepEqual(await like2.json(), { liked: false, likesCount: 0 });
+  assert.equal(like2.status, 409);
+  assert.equal(db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-minhanh'").get().points_balance, balBefore + 5);
 
   // Comment chặn SĐT/link -> 400
   const badComment = await app.request(`/api/community/posts/${post.id}/comments`, {
@@ -455,4 +479,36 @@ test('PATCH/DELETE phân quyền 403, kiểm duyệt pending/hidden chặn tươ
 
   const afterDel = await app.request(`/api/community/posts/${post.id}`, {}, env);
   assert.equal(afterDel.status, 404);
+});
+
+test('POST /api/community/posts/:id/like chặn double-click race (Promise.all) chỉ cộng +5 Điểm Xanh 1 lần', async () => {
+  let arrived = 0;
+  let release;
+  const bothReady = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  const db = openTestDb({
+    async onBeforeBatch() {
+      arrived += 1;
+      if (arrived === 2) release();
+      await bothReady;
+    },
+  });
+  const env = { DB: db, SESSION_SECRET: SECRET, ALLOW_DEMO_TOOLS: 'false' };
+  const minhAnhCookie = await sessionCookieFor('demo-minhanh');
+
+  // p3 do demo-baongoc đăng (published), demo-minhanh chưa từng bấm
+  const balBefore = db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-baongoc'").get().points_balance;
+  const [race1, race2] = await Promise.all([
+    app.request('/api/community/posts/p3/like', { method: 'POST', headers: { Cookie: minhAnhCookie } }, env),
+    app.request('/api/community/posts/p3/like', { method: 'POST', headers: { Cookie: minhAnhCookie } }, env),
+  ]);
+
+  assert.deepEqual([race1.status, race2.status].sort((a, b) => a - b), [200, 409]);
+  assert.equal(
+    db.raw.prepare("SELECT points_balance FROM users WHERE id = 'demo-baongoc'").get().points_balance,
+    balBefore + 5
+  );
+  assert.equal(db.raw.prepare("SELECT likes_count FROM community_posts WHERE id = 'p3'").get().likes_count, 2);
 });

@@ -208,6 +208,7 @@ button { font: inherit; cursor: pointer; }
 .hero__inner--split { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 36px; align-items: center; padding-top: 36px; padding-bottom: 36px; }
 .hero__copy { display: flex; flex-direction: column; align-items: flex-start; }
 .hero__media { justify-self: end; width: 100%; max-width: 518px; border-radius: 6px; overflow: hidden; border: 1px solid var(--warm-sand); background: var(--soft-sand); box-shadow: 0 12px 28px rgba(36, 35, 31, 0.08); }
+.hero__media--portrait { max-width: 321px; }
 .hero__media img { width: 100%; height: auto; }
 @media (max-width: 899px) {
   .hero__inner--split { grid-template-columns: 1fr; gap: 24px; padding-top: 28px; padding-bottom: 28px; }
@@ -259,8 +260,14 @@ button { font: inherit; cursor: pointer; }
 .why-item { display: flex; gap: 14px; align-items: center; }
 .why-item__icon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--soft-sand); color: var(--olive); flex-shrink: 0; }
 .why-item__icon svg { width: 24px; height: 24px; }
-.sell-block { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
-.sell-block ul { margin: 8px 0 0; padding-left: 20px; }
+.sell-block { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 36px; align-items: center; }
+.sell-block__copy { display: flex; flex-direction: column; align-items: flex-start; }
+.sell-block ul { margin: 8px 0 20px; padding-left: 20px; }
+.sell-block .hero__media { max-width: 560px; }
+@media (max-width: 899px) {
+  .sell-block { grid-template-columns: 1fr; gap: 24px; }
+  .sell-block .hero__media { justify-self: start; }
+}
 
 /* Danh sách sách + bộ lọc */
 .list-banner { min-height: 160px; background: var(--soft-sand); border-radius: 6px; padding: 28px; margin-bottom: 28px; display: flex; flex-direction: column; justify-content: center; }
@@ -618,7 +625,8 @@ main { padding-bottom: 64px; }
 .post__actions { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; border-top: 1px solid var(--warm-sand); padding-top: 10px; }
 .post__buttons { display: flex; gap: 4px; flex-wrap: wrap; }
 .act-btn { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: var(--warm-ink); padding: 6px 10px; border-radius: 4px; font-size: 0.9rem; }
-.act-btn:hover { background: var(--soft-sand); }
+.act-btn:hover:not(:disabled) { background: var(--soft-sand); }
+.act-btn:disabled { cursor: default; }
 .act-btn.on { color: var(--burgundy); font-weight: 600; }
 .act-btn svg { width: 18px; height: 18px; }
 .helpful-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warm-sand); background: none; color: var(--warm-ink); padding: 4px 10px; border-radius: 4px; font-size: 0.85rem; }

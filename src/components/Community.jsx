@@ -21,10 +21,10 @@ import {
   togglePostLike,
   typeLabel,
   updatePost,
-  uploadCommunityImage,
   validatePost,
 } from '../lib/community.js';
 import { formatDate } from '../lib/format.js';
+import { uploadImages } from '../lib/upload.js';
 import { Avatar, BookImage, DemoTag, Icon } from './ui.jsx';
 
 export const isMediaImage = (val) =>
@@ -161,27 +161,51 @@ export function HashTags({ tags = [], onTag }) {
   );
 }
 
-// Thanh tương tác: thích, bình luận, chia sẻ.
+// Thanh tương tác: hữu ích (+5 Điểm Xanh cho tác giả), bình luận, chia sẻ.
 export function PostActions({ post, onComment, notify }) {
   const { user, requireLogin } = useAuth();
-  const liked = Boolean(user && post.likedByMe);
+  const [busy, setBusy] = useState(false);
+  const [vote, setVote] = useState(null);
+  const authorId = post.userId || post.authorId;
+  const isAuthor = Boolean(user && user.id === authorId);
+
+  useEffect(() => {
+    setVote(null);
+  }, [post.id, user?.id, post.likedByMe, post.likesCount]);
+
+  const liked = Boolean(user && (vote?.liked ?? post.likedByMe));
+  const likesCount = vote?.likesCount ?? post.likesCount ?? 0;
   const locked = post.status !== 'published';
-  const like = () =>
-    requireLogin(async () => {
+  const voteHelpful = () =>
+    requireLogin(async (u) => {
+      const curUser = u || user;
+      if (!curUser || curUser.id === authorId || liked || busy) return;
+      setBusy(true);
       try {
-        await togglePostLike(post.id);
+        const data = await togglePostLike(post.id);
+        setVote({ liked: data.liked, likesCount: data.likesCount });
       } catch (err) {
-        notify?.(err?.message || 'Không thể thích bài viết.');
+        notify?.(err?.message || 'Không thể đánh dấu hữu ích.');
+      } finally {
+        setBusy(false);
       }
     });
   return (
     <div className="post__actions">
-      <span className="small muted">{post.likesCount ?? 0} lượt thích · {post.commentsCount ?? 0} bình luận</span>
+      <span className="small muted">{likesCount} lượt hữu ích · {post.commentsCount ?? 0} bình luận</span>
       {!locked && (
         <div className="post__buttons">
-          <button type="button" className={`act-btn${liked ? ' on' : ''}`} aria-pressed={liked} onClick={like}>
-            {liked ? '♥' : '♡'} Thích
-          </button>
+          {!isAuthor && (
+            <button
+              type="button"
+              className={`act-btn${liked ? ' on' : ''}`}
+              aria-pressed={liked}
+              disabled={liked || busy}
+              onClick={voteHelpful}
+            >
+              {liked ? '♥ Đã thấy hữu ích' : '♡ Hữu ích'}
+            </button>
+          )}
           <button type="button" className="act-btn" onClick={onComment}><Icon name="chat" /> Bình luận</button>
           <button type="button" className="act-btn" onClick={() => copyPostLink(post.id, notify)}>Chia sẻ liên kết</button>
         </div>
@@ -213,7 +237,7 @@ export function PostCard({ post, notify, compact = false, onTag }) {
       <HashTags tags={post.tags} onTag={onTag} />
       {compact ? (
         <p className="small muted" style={{ margin: 0 }}>
-          {post.likesCount ?? 0} lượt thích · {post.commentsCount ?? 0} bình luận · <Link to={to}>Đọc tiếp</Link>
+          {post.likesCount ?? 0} lượt hữu ích · {post.commentsCount ?? 0} bình luận · <Link to={to}>Đọc tiếp</Link>
         </p>
       ) : (
         <PostActions post={post} notify={notify} onComment={() => navigate(`${to}#binh-luan`)} />
@@ -367,8 +391,8 @@ export function CommentSection({ post, comments = [], notify }) {
       {locked ? (
         <p className="small muted" style={{ marginTop: 12 }}>
           {post.status === 'pending'
-            ? 'Bài đăng đang chờ duyệt nên tạm khóa bình luận và lượt thích.'
-            : 'Bài đăng đã bị ẩn nên đã khóa bình luận và lượt thích.'}
+            ? 'Bài đăng đang chờ duyệt nên tạm khóa bình luận và bình chọn hữu ích.'
+            : 'Bài đăng đã bị ẩn nên đã khóa bình luận và bình chọn hữu ích.'}
         </p>
       ) : (
         <CommentBox
@@ -438,6 +462,7 @@ export function PostComposer({ post = null, onClose, onSaved }) {
   });
   const [errors, setErrors] = useState({});
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const set = (k, v) => {
@@ -463,26 +488,29 @@ export function PostComposer({ post = null, onClose, onSaved }) {
       setErrors((x) => ({ ...x, images: `Tối đa ${LIMITS.images} ảnh.` }));
       return;
     }
-    const maxBytes = LIMITS.imageMB * 1024 * 1024;
-    if (files.some((f) => !ALLOWED_MIME.has(f.type) || f.size > maxBytes)) {
-      setErrors((x) => ({
-        ...x,
-        images: `Mỗi ảnh tối đa ${LIMITS.imageMB}MB, định dạng JPG, PNG hoặc WebP.`,
-      }));
-      return;
-    }
     setUploading(true);
+    setUploadProgress({ done: 0, total: files.length });
     setErrors((x) => ({ ...x, images: undefined, form: undefined }));
     try {
-      const uploaded = [];
-      for (const file of files) {
-        uploaded.push(await uploadCommunityImage(file));
-      }
-      set('images', [...d.images, ...uploaded].slice(0, LIMITS.images));
+      const { error } = await uploadImages(files, {
+        scope: 'community',
+        maxBytes: LIMITS.imageMB * 1024 * 1024,
+        allowedTypes: ALLOWED_MIME,
+        onEach: (url) => {
+          setD((cur) => {
+            const next = { ...cur, images: [...cur.images, url].slice(0, LIMITS.images) };
+            if (!post) saveCommunityDraft(next);
+            return next;
+          });
+        },
+        onProgress: (done, total) => setUploadProgress({ done, total }),
+      });
+      if (error) setErrors((x) => ({ ...x, images: error }));
     } catch (err) {
       setErrors((x) => ({ ...x, images: err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.' }));
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -564,14 +592,31 @@ export function PostComposer({ post = null, onClose, onSaved }) {
                 ) : (
                   <div className="img-placeholder"><Icon name="camera" /><span className="img-placeholder__label">{imageLabel(img)}</span></div>
                 )}
-                <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => set('images', d.images.filter((_, j) => j !== i))}>×</button>
+                <button
+                  type="button"
+                  className="photo-slot__x"
+                  aria-label={`Xóa ảnh ${i + 1}`}
+                  disabled={uploading || saving}
+                  onClick={() => {
+                    setD((cur) => {
+                      const next = { ...cur, images: cur.images.filter((_, j) => j !== i) };
+                      if (!post) saveCommunityDraft(next);
+                      return next;
+                    });
+                    setErrors((e) => ({ ...e, images: undefined, form: undefined }));
+                  }}
+                >
+                  ×
+                </button>
               </div>
             ))}
           </div>
           {d.images.length < LIMITS.images && (
             <div className="cta-row" style={{ margin: '8px 0 0' }}>
               <label className="btn btn--small" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
-                {uploading ? 'Đang tải ảnh...' : 'Chọn ảnh'}
+                {uploading
+                  ? (uploadProgress?.total ? `Đang tải ảnh (${uploadProgress.done}/${uploadProgress.total})...` : 'Đang tải ảnh...')
+                  : 'Chọn ảnh'}
                 <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={uploading || saving} onChange={onFiles} />
               </label>
               {demoToolsEnabled && (

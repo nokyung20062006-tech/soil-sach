@@ -51,7 +51,7 @@
 
 | Trường | Bắt buộc | Ghi chú |
 | :---- | :---- | :---- |
-| Tên sách | Có | Tối đa 120 ký tự |
+| Tên sách | Có | Tối đa 120 ký tự. Có note hướng dẫn gửi nhiều cuốn ("Tên sách 1, Tên sách 2,...") |
 | Tác giả | Có | |
 | Nhà xuất bản | Không | |
 | Năm xuất bản | Không | Dạng số, 4 chữ số |
@@ -65,7 +65,7 @@
 - Ghi chú, gạch chân: Không / Có
 - Rách bìa: Không / Có
 - Mất trang: Không / Có
-- Ghi chú thêm (không bắt buộc, tối đa 300 ký tự)
+- Ghi chú thêm (không bắt buộc, tối đa 300 ký tự; có gợi ý ghi thêm tên sách hoặc tình trạng riêng từng cuốn khi gửi nhiều quyển)
 
 **Ảnh**
 - Tối thiểu 3, tối đa 8 ảnh: bìa trước, bìa sau, gáy, ruột, vết hư. Dùng placeholder theo file Product mục 2 khi chưa có ảnh thật (chỉ áp dụng cho bản demo).

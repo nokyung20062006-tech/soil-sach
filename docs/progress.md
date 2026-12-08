@@ -2,9 +2,9 @@
 
 - **Spec chuẩn:** [01-cloudflare-workers-architecture.md](specs/01-cloudflare-workers-architecture.md)
 - **Cập nhật lần cuối:** 08/12/2026
-- **Trạng thái hiện tại:** `T01`–`T16` đã merge vào `main` và deploy lên Cloudflare Workers.
+- **Trạng thái hiện tại:** `T01`–`T17` đã merge vào `main` và deploy lên Cloudflare Workers.
 
-## Bảng theo dõi Tickets (`T01`–`T16` — Vertical Slices)
+## Bảng theo dõi Tickets (`T01`–`T17` — Vertical Slices)
 
 | ID | Tiêu đề | Nhánh con | Phụ thuộc | Trạng thái | Cổng phát hành | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -24,6 +24,7 @@
 | [T14](tickets/T14.md) | Điểm Xanh v2 & Hữu ích | `feat/t14-diem-xanh-v2` | `T10`, `T13` | `Đã merge main` | Audit: ĐẠT HẾT (46/46); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `0005_diem_xanh_v2.sql` (`x100`, `review_helpful`), thưởng bài viết `+100`/`+50`, vote Hữu ích `+5`, Checkout slider, Admin/SPA/Docs |
 | [T15](tickets/T15.md) | Tick chọn sách trong Giỏ hàng & Tách luồng "Mua ngay" | `feat/t15-cart-select-and-buynow` | `T05`, `T14` | `Đã merge main` | Audit: ĐẠT HẾT (49/49); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `cartRules.js`, `cart.jsx`, `Cart.jsx`, `BookDetail.jsx`, `Checkout.jsx`, `cart-checkout-flow.test.js` |
 | [T16](tickets/T16.md) | Feedback lần 2: UI/Copy, Tối ưu Upload ảnh & Cộng đồng Hữu ích `+5` Điểm Xanh | `feat/t16-feedback2-fixes` | `T13`, `T14` | `Đã merge main` | Audit: ĐẠT HẾT (53/53); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `0006_post_helpful_points.sql`, `upload.js`, `api.js`, `community.js`, `Home.jsx`, `SellBack.jsx`, `Contact.jsx`, `ReviewForm.jsx`, `Community.jsx`, `Account.jsx`, `upload-api.test.js` |
+| [T17](tickets/T17.md) | Đẩy sách ĐÃ BÁN xuống cuối danh sách & Note thu mua nhiều cuốn | `feat/t17-sort-available-and-buyback-note` | `T04`, `T06`, `T16` | `Đã merge main` | Audit: ĐẠT HẾT (55/55); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `shared/rules.js`, `src/lib/books.js`, `BookList.jsx`, `worker/routes/books.js`, `SellBack.jsx`, `test/rules.test.js` |
 
 ## Thứ tự Cổng phát hành (theo `AGENTS.md`)
 

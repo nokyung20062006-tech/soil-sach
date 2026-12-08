@@ -1,10 +1,10 @@
 # Tiến độ dự án Soil Sách (Cloudflare Workers)
 
 - **Spec chuẩn:** [01-cloudflare-workers-architecture.md](specs/01-cloudflare-workers-architecture.md)
-- **Cập nhật lần cuối:** 07/12/2026
-- **Trạng thái hiện tại:** `T01`–`T15` đã merge vào `main` và deploy lên Cloudflare Workers.
+- **Cập nhật lần cuối:** 08/12/2026
+- **Trạng thái hiện tại:** `T01`–`T16` đã merge vào `main` và deploy lên Cloudflare Workers.
 
-## Bảng theo dõi Tickets (`T01`–`T15` — Vertical Slices)
+## Bảng theo dõi Tickets (`T01`–`T16` — Vertical Slices)
 
 | ID | Tiêu đề | Nhánh con | Phụ thuộc | Trạng thái | Cổng phát hành | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -23,6 +23,7 @@
 | [T13](tickets/T13.md) | Kiểm duyệt bài đăng Cộng đồng | `feat/t13-community-moderation` | `T07`, `T10` | `Đã merge main` | Audit: ĐẠT HẾT (42/42); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | Luồng `pending` → `published` / `hidden` (backend, SPA, `/quan-tri?tab=cong-dong`, tests) |
 | [T14](tickets/T14.md) | Điểm Xanh v2 & Hữu ích | `feat/t14-diem-xanh-v2` | `T10`, `T13` | `Đã merge main` | Audit: ĐẠT HẾT (46/46); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `0005_diem_xanh_v2.sql` (`x100`, `review_helpful`), thưởng bài viết `+100`/`+50`, vote Hữu ích `+5`, Checkout slider, Admin/SPA/Docs |
 | [T15](tickets/T15.md) | Tick chọn sách trong Giỏ hàng & Tách luồng "Mua ngay" | `feat/t15-cart-select-and-buynow` | `T05`, `T14` | `Đã merge main` | Audit: ĐẠT HẾT (49/49); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `cartRules.js`, `cart.jsx`, `Cart.jsx`, `BookDetail.jsx`, `Checkout.jsx`, `cart-checkout-flow.test.js` |
+| [T16](tickets/T16.md) | Feedback lần 2: UI/Copy, Tối ưu Upload ảnh & Cộng đồng Hữu ích `+5` Điểm Xanh | `feat/t16-feedback2-fixes` | `T13`, `T14` | `Đã merge main` | Audit: ĐẠT HẾT (53/53); Reviewer: ĐẠT; Browser UI: Chưa kiểm (lỗi Chrome `DevToolsActivePort`); Kiến trúc sư: SẴN SÀNG; Merge main: Đã hoàn tất | `0006_post_helpful_points.sql`, `upload.js`, `api.js`, `community.js`, `Home.jsx`, `SellBack.jsx`, `Contact.jsx`, `ReviewForm.jsx`, `Community.jsx`, `Account.jsx`, `upload-api.test.js` |
 
 ## Thứ tự Cổng phát hành (theo `AGENTS.md`)
 

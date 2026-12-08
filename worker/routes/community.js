@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
-import { LIMITS, POST_TYPES } from '../../shared/constants.js';
+import { LIMITS, POINT_LIFETIME_MONTHS, POINTS_HELPFUL_VOTE, POST_TYPES } from '../../shared/constants.js';
 import { contentRuleError, normalize, parseTags } from '../../shared/rules.js';
 import { bumpSyncStmts, nowIso, parseJson } from '../lib/db.js';
 import { jsonError, readJson } from '../lib/http.js';
 import { requireAuth } from '../lib/session.js';
+import { addMonthsIso } from './reviews.js';
 
 const ALL_POST_TYPES = new Set(POST_TYPES.map((t) => t.value));
 const DEMO_PHOTO_RE = /^demo:[a-zA-Z0-9_-]{1,60}$/;
@@ -490,25 +491,44 @@ communityRoutes.post('/posts/:id/like', requireAuth, async (c) => {
   const guard = interactionGuard(c, postRow, user, 'Không tìm thấy bài đăng.');
   if (guard) return guard;
 
-  const existing = await c.env.DB
-    .prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ? LIMIT 1')
-    .bind(id, user.id)
-    .first();
-  const now = nowIso();
-  const liked = !existing;
+  if (postRow.user_id === user.id) {
+    return jsonError(c, 403, 'Bạn không thể tự đánh dấu hữu ích cho bài viết của chính mình.');
+  }
 
-  await c.env.DB.batch([
-    liked
-      ? c.env.DB.prepare('INSERT OR IGNORE INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, now)
-      : c.env.DB.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').bind(id, user.id),
-    c.env.DB
-      .prepare('UPDATE community_posts SET likes_count = (SELECT COUNT(*) FROM post_likes WHERE post_id = ?) WHERE id = ?')
-      .bind(id, id),
-    ...bumpSyncStmts(c.env.DB, ['community'], now),
-  ]);
+  const now = nowIso();
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, user.id, now),
+      c.env.DB
+        .prepare('UPDATE community_posts SET likes_count = (SELECT COUNT(*) FROM post_likes WHERE post_id = ?) WHERE id = ?')
+        .bind(id, id),
+      c.env.DB
+        .prepare(
+          "INSERT INTO point_transactions (id, user_id, delta, reason, ref_type, ref_id, expires_at, created_at) VALUES (?, ?, ?, 'Bài viết cộng đồng nhận lượt hữu ích', 'post_helpful', ?, ?, ?)"
+        )
+        .bind(
+          crypto.randomUUID(),
+          postRow.user_id,
+          POINTS_HELPFUL_VOTE,
+          `${id}:${user.id}`,
+          addMonthsIso(now, POINT_LIFETIME_MONTHS),
+          now
+        ),
+      c.env.DB
+        .prepare('UPDATE users SET points_balance = points_balance + ?, updated_at = ? WHERE id = ?')
+        .bind(POINTS_HELPFUL_VOTE, now, postRow.user_id),
+      ...bumpSyncStmts(c.env.DB, ['community'], now),
+    ]);
+  } catch (err) {
+    const msg = `${err?.message || ''} ${err?.errstr || ''}`;
+    if (/SQLITE_CONSTRAINT|constraint failed/i.test(msg)) {
+      return jsonError(c, 409, 'Bạn đã đánh dấu bài viết này là hữu ích rồi.');
+    }
+    throw err;
+  }
 
   const updated = await c.env.DB.prepare('SELECT likes_count FROM community_posts WHERE id = ?').bind(id).first();
-  return c.json({ liked, likesCount: Number(updated?.likes_count ?? 0) });
+  return c.json({ liked: true, helpful: true, likesCount: Number(updated?.likes_count ?? 0) });
 });
 
 communityRoutes.post('/posts/:id/comments', requireAuth, async (c) => {

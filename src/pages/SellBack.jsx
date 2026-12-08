@@ -7,8 +7,9 @@ import { CATEGORIES, CONDITIONS } from '../lib/constants.js';
 import { formatDate, formatPoints } from '../lib/format.js';
 import {
   BUYBACK_STATUS, DELIVERY_METHODS, STATUS_HELP, actBuyback, clearDraft, createBuyback, deliveryLabel,
-  fetchBuybacks, loadDraft, saveDraft, uploadBuybackPhoto,
+  fetchBuybacks, loadDraft, saveDraft,
 } from '../lib/buyback.js';
+import { uploadImages } from '../lib/upload.js';
 
 // Bán lại sách cũ – docs/page-specs.md mục 1.
 const PHOTO_LABELS = ['Bìa trước', 'Bìa sau', 'Gáy', 'Ruột', 'Vết hư', 'Ảnh thêm', 'Ảnh thêm', 'Ảnh thêm'];
@@ -75,6 +76,7 @@ function SellForm() {
   const [notice, setNotice] = useState(null);
   const [sent, setSent] = useState(null);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const loadedFor = useRef(null);
 
@@ -103,24 +105,27 @@ function SellForm() {
   const addPhotos = async (files) => {
     const list = [...files].slice(0, Math.max(0, 8 - form.photos.length));
     if (!list.length) return;
-    const bad = list.find((f) => !['image/jpeg', 'image/png'].includes(f.type) || f.size > MAX_PHOTO_BYTES);
-    if (bad) return setErrors((e) => ({ ...e, photos: 'Mỗi ảnh tối đa 5MB, định dạng JPG hoặc PNG.' }));
     if (!user) {
       requireLogin(() => setNotice('Bạn đã đăng nhập. Vui lòng chọn lại ảnh để tải lên.'));
       return;
     }
     setUploadingPhotos(true);
+    setUploadProgress({ done: 0, total: list.length });
     setErrors((e) => ({ ...e, photos: undefined }));
     try {
-      const uploaded = [];
-      for (const file of list) {
-        uploaded.push(await uploadBuybackPhoto(file));
-      }
-      set('photos', [...form.photos, ...uploaded].slice(0, 8));
+      const { error } = await uploadImages(list, {
+        scope: 'buybacks',
+        maxBytes: MAX_PHOTO_BYTES,
+        allowedTypes: new Set(['image/jpeg', 'image/png']),
+        onEach: (url) => setForm((f) => ({ ...f, photos: [...f.photos, url].slice(0, 8) })),
+        onProgress: (done, total) => setUploadProgress({ done, total }),
+      });
+      if (error) setErrors((e) => ({ ...e, photos: error }));
     } catch (err) {
       setErrors((e) => ({ ...e, photos: err?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.' }));
     } finally {
       setUploadingPhotos(false);
+      setUploadProgress(null);
     }
     return undefined;
   };
@@ -290,7 +295,19 @@ function SellForm() {
                     ) : (
                       <img src={p} alt={`Ảnh sách ${i + 1}`} className="img-placeholder" style={{ objectFit: 'cover', padding: 0, width: '100%' }} />
                     )}
-                    <button type="button" className="photo-slot__x" aria-label={`Xóa ảnh ${i + 1}`} onClick={() => set('photos', form.photos.filter((_, j) => j !== i))}>×</button>
+                    <button
+                      type="button"
+                      className="photo-slot__x"
+                      aria-label={`Xóa ảnh ${i + 1}`}
+                      disabled={uploadingPhotos || submitting}
+                      onClick={() => {
+                        setForm((f) => ({ ...f, photos: f.photos.filter((_, j) => j !== i) }));
+                        setErrors((e) => ({ ...e, photos: undefined, form: undefined }));
+                        setNotice(null);
+                      }}
+                    >
+                      ×
+                    </button>
                   </>
                 ) : (
                   <div className="img-placeholder"><span className="small muted">{label}</span></div>
@@ -301,7 +318,9 @@ function SellForm() {
         </div>
         <div className="cta-row" style={{ margin: '14px 0 0' }}>
           <label className="btn btn--small" style={{ cursor: uploadingPhotos ? 'wait' : 'pointer' }}>
-            {uploadingPhotos ? 'Đang tải ảnh...' : 'Chọn ảnh'}
+            {uploadingPhotos
+              ? (uploadProgress?.total ? `Đang tải ảnh (${uploadProgress.done}/${uploadProgress.total})...` : 'Đang tải ảnh...')
+              : 'Chọn ảnh'}
             <input type="file" accept="image/jpeg,image/png" multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} disabled={uploadingPhotos || form.photos.length >= 8} />
           </label>
           {demoToolsEnabled && form.photos.length < 3 && (
@@ -363,10 +382,15 @@ export default function SellBack() {
   return (
     <>
       <section className="hero hero--short">
-        <div className="container hero__inner">
-          <h1>Bán lại sách cũ cho Soil Sách</h1>
-          <p>Sách đã đọc xong không cần nằm yên trên kệ. Soil Sách nhận lại, kiểm tra và đưa đến người đọc tiếp theo.</p>
-          <button className="btn btn--primary" onClick={scrollToForm}>Gửi sách ngay</button>
+        <div className="container hero__inner hero__inner--split">
+          <div className="hero__copy">
+            <h1>Bán lại sách cũ cho Soil Sách</h1>
+            <p>Sách đã đọc xong không cần nằm yên trên kệ. Soil Sách nhận lại, kiểm tra và đưa đến người đọc tiếp theo.</p>
+            <button className="btn btn--primary" onClick={scrollToForm}>Gửi sách ngay</button>
+          </div>
+          <div className="hero__media hero__media--portrait">
+            <img src="/sell-guide.jpg" alt="Những chồng sách cũ được kiểm tra và phân loại tại Soil Sách" width={321} height={428} />
+          </div>
         </div>
       </section>
 

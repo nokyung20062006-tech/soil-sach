@@ -184,15 +184,18 @@ export default function Home() {
       {/* 8. Bán lại sách – 3 lợi ích theo docs/page-specs.md mục 1.4 */}
       <section className="section section--sand">
         <div className="container sell-block">
-          <div>
+          <div className="sell-block__copy">
             <h2>Bán lại sách cũ cho Soil Sách</h2>
             <ul className="muted">
               <li>Nhận Điểm Xanh để mua sách mới</li>
               <li>Quy trình rõ ràng từng bước</li>
               <li>Sách được kiểm tra tình trạng trước khi nhận giá</li>
             </ul>
+            <Link to="/ban-lai-sach" className="btn btn--primary">Gửi sách bán lại</Link>
           </div>
-          <Link to="/ban-lai-sach" className="btn btn--primary">Gửi sách bán lại</Link>
+          <div className="hero__media">
+            <img src="/soil-booth.jpg" alt="Quầy trao đổi và thu nhận sách cũ của Soil Sách" width={602} height={451} loading="lazy" />
+          </div>
         </div>
       </section>
 

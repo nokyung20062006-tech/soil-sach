@@ -47,7 +47,7 @@ export default function Home() {
       <section className="hero">
         <div className="container hero__inner hero__inner--split">
           <div className="hero__copy">
-            <h1>Mỗi cuốn sách, một hành trình tiếp theo.</h1>
+            <h1>Mỗi trang sách cũ, <br/> một chân trời mới</h1>
             <p>Sách cũ được tuyển chọn, chụp ảnh thật và mô tả rõ tình trạng.</p>
             <Link to="/tat-ca-sach" className="btn btn--primary">Khám phá sách</Link>
           </div>

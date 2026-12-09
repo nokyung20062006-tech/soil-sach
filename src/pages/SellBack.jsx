@@ -412,9 +412,6 @@ export default function SellBack() {
             <p>Sách đã đọc xong không cần nằm yên trên kệ. Soil Sách nhận lại, kiểm tra và đưa đến người đọc tiếp theo.</p>
             <button className="btn btn--primary" onClick={scrollToForm}>Gửi sách ngay</button>
           </div>
-          <div className="hero__media hero__media--portrait">
-            <img src="/sell-guide.jpg" alt="Những chồng sách cũ được kiểm tra và phân loại tại Soil Sách" width={321} height={428} />
-          </div>
         </div>
       </section>
 

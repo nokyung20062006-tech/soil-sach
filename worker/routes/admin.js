@@ -811,7 +811,7 @@ adminRoutes.get('/stats', async (c) => {
 adminRoutes.get('/admins', async (c) => {
   if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
   const { results } = await c.env.DB
-    .prepare("SELECT id, name, email, created_at FROM users WHERE role = 'admin' ORDER BY created_at ASC")
+    .prepare("SELECT id, name, email FROM users WHERE role = 'admin' ORDER BY email ASC")
     .all();
   return c.json({ admins: results || [] });
 });
@@ -825,7 +825,7 @@ adminRoutes.post('/admins', async (c) => {
   }
 
   const user = await c.env.DB
-    .prepare('SELECT id, name, email, role, created_at FROM users WHERE LOWER(email) = ? LIMIT 1')
+    .prepare('SELECT id, name, email, role FROM users WHERE LOWER(email) = ? LIMIT 1')
     .bind(email)
     .first();
   if (!user) {
@@ -844,7 +844,6 @@ adminRoutes.post('/admins', async (c) => {
       id: user.id,
       name: user.name,
       email: user.email,
-      created_at: user.created_at,
     },
   });
 });

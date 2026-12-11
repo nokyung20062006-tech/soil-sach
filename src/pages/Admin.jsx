@@ -1144,7 +1144,7 @@ function AdminsTab({ items, currentUserId, onReload, setError }) {
     setBusy(true);
     setError('');
     try {
-      await apiPost('/api/admin/admins', { email: trimmed });
+      await api('/api/admin/admins', { method: 'POST', body: { email: trimmed } });
       setEmail('');
       onReload();
     } catch (err) {

@@ -1188,20 +1188,20 @@ function AdminsTab({ items, currentUserId, onReload, setError }) {
         Khi gỡ quyền, tài khoản vẫn là độc giả bình thường và giữ nguyên đơn hàng, Điểm Xanh.
       </p>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th>Tên</th>
-              <th>Email</th>
-              <th>Thao tác</th>
+              <th style={{ textAlign: 'left', padding: '10px 8px' }}>Tên</th>
+              <th style={{ textAlign: 'left', padding: '10px 8px' }}>Email</th>
+              <th style={{ textAlign: 'right', padding: '10px 8px' }}>Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {items.map((a) => (
               <tr key={a.id}>
-                <td>{a.name || '—'}</td>
-                <td>{a.email}</td>
-                <td>
+                <td style={{ padding: '10px 8px' }}>{a.name || '—'}</td>
+                <td style={{ padding: '10px 8px' }}>{a.email}</td>
+                <td style={{ textAlign: 'right', padding: '10px 8px' }}>
                   {a.id === currentUserId ? (
                     <span className="muted">Bạn</span>
                   ) : (

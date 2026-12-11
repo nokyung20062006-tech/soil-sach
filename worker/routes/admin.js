@@ -808,4 +808,65 @@ adminRoutes.get('/stats', async (c) => {
   });
 });
 
+adminRoutes.get('/admins', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const { results } = await c.env.DB
+    .prepare("SELECT id, name, email, created_at FROM users WHERE role = 'admin' ORDER BY created_at ASC")
+    .all();
+  return c.json({ admins: results || [] });
+});
+
+adminRoutes.post('/admins', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const body = await readJson(c);
+  const email = String(body?.email || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) {
+    return jsonError(c, 400, 'Vui lòng nhập email hợp lệ.');
+  }
+
+  const user = await c.env.DB
+    .prepare('SELECT id, name, email, role, created_at FROM users WHERE LOWER(email) = ? LIMIT 1')
+    .bind(email)
+    .first();
+  if (!user) {
+    return jsonError(c, 404, 'Không tìm thấy tài khoản với email này. Người dùng cần đăng nhập ít nhất một lần trước.');
+  }
+
+  if (user.role !== 'admin') {
+    await c.env.DB
+      .prepare("UPDATE users SET role = 'admin', updated_at = ? WHERE id = ?")
+      .bind(nowIso(), user.id)
+      .run();
+  }
+
+  return c.json({
+    admin: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      created_at: user.created_at,
+    },
+  });
+});
+
+adminRoutes.delete('/admins/:id', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const targetId = c.req.param('id').trim();
+  const currentUser = c.get('user');
+  if (currentUser && targetId === currentUser.id) {
+    return jsonError(c, 400, 'Không thể tự gỡ quyền quản trị của chính mình.');
+  }
+
+  const result = await c.env.DB
+    .prepare("UPDATE users SET role = 'user', updated_at = ? WHERE id = ? AND role = 'admin'")
+    .bind(nowIso(), targetId)
+    .run();
+
+  if (!result.meta?.changes) {
+    return jsonError(c, 404, 'Không tìm thấy quản trị viên.');
+  }
+
+  return c.json({ ok: true, id: targetId });
+});
+
 export default adminRoutes;

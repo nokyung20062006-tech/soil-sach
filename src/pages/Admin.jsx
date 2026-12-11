@@ -20,6 +20,7 @@ const TABS = [
   ['lien-he', 'Liên hệ'],
   ['kho-sach', 'Kho sách'],
   ['thong-ke', 'Thống kê'],
+  ['quan-tri-vien', 'Quản trị viên'],
 ];
 
 const ORDER_STATUS_OPTIONS = [
@@ -45,6 +46,7 @@ const TAB_ENDPOINTS = {
   'lien-he': ['/api/admin/contact', 'messages'],
   'kho-sach': ['/api/admin/books', 'books'],
   'thong-ke': ['/api/admin/stats', null],
+  'quan-tri-vien': ['/api/admin/admins', 'admins'],
 };
 
 const STATS_DAYS = [7, 14, 30, 90];
@@ -1131,6 +1133,97 @@ function StatsTab({ stats, days, onChangeDays, onNavigateTab }) {
     </div>
   );
 }
+function AdminsTab({ items, currentUserId, onReload, setError }) {
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setError('');
+    try {
+      await apiPost('/api/admin/admins', { email: trimmed });
+      setEmail('');
+      onReload();
+    } catch (err) {
+      setError(err.message || 'Không thể thêm quản trị viên.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemove = async (admin) => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/admins/${encodeURIComponent(admin.id)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Không thể gỡ quyền quản trị.');
+      onReload();
+    } catch (err) {
+      setError(err.message || 'Không thể gỡ quyền quản trị.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="panel" style={{ display: 'grid', gap: '16px' }}>
+      <form onSubmit={handleAdd} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Nhập email tài khoản cần cấp quyền..."
+          required
+          style={{ flex: '1 1 260px', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: '6px' }}
+        />
+        <button type="submit" className="btn btn--primary btn--small" disabled={busy}>
+          {busy ? 'Đang xử lý...' : 'Thêm quản trị viên'}
+        </button>
+      </form>
+      <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
+        Khi gỡ quyền, tài khoản vẫn là độc giả bình thường và giữ nguyên đơn hàng, Điểm Xanh.
+      </p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Tên</th>
+              <th>Email</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((a) => (
+              <tr key={a.id}>
+                <td>{a.name || '—'}</td>
+                <td>{a.email}</td>
+                <td>
+                  {a.id === currentUserId ? (
+                    <span className="muted">Bạn</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      disabled={busy}
+                      onClick={() => handleRemove(a)}
+                    >
+                      Gỡ quyền
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, authReady, openModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1293,6 +1386,8 @@ export default function Admin() {
           ) : null
         ) : tab === 'kho-sach' && loaded.tab === tab ? (
           <BooksTab items={items} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
+        ) : tab === 'quan-tri-vien' && loaded.tab === tab ? (
+          <AdminsTab items={items} currentUserId={user.id} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
         ) : waitingTab && items.length === 0 ? (
           <p className="muted">Đang tải danh sách...</p>
         ) : items.length === 0 ? (

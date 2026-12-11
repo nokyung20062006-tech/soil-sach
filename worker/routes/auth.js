@@ -154,13 +154,15 @@ authRoutes.get('/google/callback', async (c) => {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean)
   );
-  const role = adminEmails.has(email) ? 'admin' : 'user';
+  const isEnvAdmin = adminEmails.has(email);
   const now = nowIso();
 
   const existing = await c.env.DB
-    .prepare('SELECT id FROM users WHERE google_sub = ? OR email = ? LIMIT 1')
+    .prepare('SELECT id, role FROM users WHERE google_sub = ? OR email = ? LIMIT 1')
     .bind(googleSub, email)
     .first();
+
+  const role = isEnvAdmin || existing?.role === 'admin' ? 'admin' : 'user';
 
   let userId;
   if (existing) {

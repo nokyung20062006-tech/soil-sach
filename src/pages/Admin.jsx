@@ -1360,7 +1360,7 @@ function SettingsTab({ setError }) {
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={handleConfirm}>
-              {busy ? 'Đang lưu...' : 'Chốt & áp dụng logo'}
+              {busy ? 'Đang lưu...' : 'Áp dụng'}
             </button>
             <button type="button" className="btn btn--small" disabled={busy} onClick={() => setSrc('')}>
               Hủy

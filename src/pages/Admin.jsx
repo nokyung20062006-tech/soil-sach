@@ -1286,7 +1286,7 @@ function SettingsTab({ setError }) {
         return;
       }
       const file = new File([blob], 'site-logo.png', { type: 'image/png' });
-      const uploaded = await uploadImages([file]);
+      const uploaded = await uploadImages([file], { scope: 'books' });
       const url = uploaded?.urls?.[0];
       if (!url) throw new Error('Tải ảnh logo thất bại.');
       const res = await api('/api/admin/settings/logo', { method: 'PUT', body: { logoUrl: url } });

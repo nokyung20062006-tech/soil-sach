@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CATEGORIES } from '../lib/constants.js';
 import { useCart } from '../lib/cart.jsx';
+import { DEFAULT_LOGO_URL, getLogoUrl, subscribeLogo } from '../lib/settings.js';
 import { Avatar, Icon } from './ui.jsx';
 import { api } from '../lib/api.js';
 import { refreshBooks } from '../lib/books.js';
@@ -76,7 +77,10 @@ function Header() {
   const [catsOpen, setCatsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [logoUrl, setLogoUrl] = useState(() => getLogoUrl());
   const navigate = useNavigate();
+
+  useEffect(() => subscribeLogo(setLogoUrl), []);
   const location = useLocation();
 
   useEffect(() => {
@@ -95,7 +99,11 @@ function Header() {
     <header className="header">
       <div className="container header__inner">
         <Link to="/" className="logo" aria-label="Soil Sách – Trang chủ">
-          <img src="/logo-new-removebg.png" alt="Soil Sách" style={{ transform: 'scale(1.5)' }} />
+          <img
+            src={logoUrl || DEFAULT_LOGO_URL}
+            alt="Soil Sách"
+            style={logoUrl ? { objectFit: 'contain' } : { transform: 'scale(1.5)' }}
+          />
         </Link>
         <nav className={`nav${menuOpen ? ' open' : ''}`} aria-label="Menu chính">
           <NavLink to="/" end>Trang chủ</NavLink>

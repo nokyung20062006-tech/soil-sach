@@ -868,4 +868,30 @@ adminRoutes.delete('/admins/:id', async (c) => {
   return c.json({ ok: true, id: targetId });
 });
 
+adminRoutes.put('/settings/logo', async (c) => {
+  if (!c.env?.DB) return jsonError(c, 503, 'Cơ sở dữ liệu chưa được cấu hình.');
+  const body = await readJson(c);
+  const logoUrl = typeof body?.logoUrl === 'string' ? body.logoUrl.trim() : '';
+  if (logoUrl.length > 2000) {
+    return jsonError(c, 400, 'Đường dẫn logo quá dài.');
+  }
+
+  const now = nowIso();
+  if (!logoUrl) {
+    await c.env.DB.prepare("DELETE FROM site_settings WHERE key = 'logo_url'").run();
+    return c.json({ logoUrl: '' });
+  }
+
+  await c.env.DB
+    .prepare(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES ('logo_url', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .bind(logoUrl, now)
+    .run();
+
+  return c.json({ logoUrl });
+});
+
 export default adminRoutes;

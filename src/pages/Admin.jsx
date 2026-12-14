@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import ReactCrop from 'react-image-crop';
+import 'react-image-crop/dist/ReactCrop.css';
 import { PostStatusBadge, TypeTag, isMediaImage } from '../components/Community.jsx';
 import { api } from '../lib/api.js';
 import { POINT_VALUE, useAuth } from '../lib/auth.jsx';
@@ -10,6 +12,7 @@ import { calcContentPoints, formatDate, formatMoney, formatPoints, isTbd, normal
 import { ORDER_STEPS, orderStatusLabel, paymentLabel } from '../lib/orders.js';
 import { usePollSync } from '../lib/sync.js';
 import { uploadImages } from '../lib/upload.js';
+import { DEFAULT_LOGO_URL, getLogoUrl, setLogoUrl, subscribeLogo } from '../lib/settings.js';
 import { slugify } from '../../shared/rules.js';
 
 const TABS = [
@@ -21,6 +24,7 @@ const TABS = [
   ['kho-sach', 'Kho sách'],
   ['thong-ke', 'Thống kê'],
   ['quan-tri-vien', 'Quản trị viên'],
+  ['cai-dat', 'Cài đặt'],
 ];
 
 const ORDER_STATUS_OPTIONS = [
@@ -47,6 +51,7 @@ const TAB_ENDPOINTS = {
   'kho-sach': ['/api/admin/books', 'books'],
   'thong-ke': ['/api/admin/stats', null],
   'quan-tri-vien': ['/api/admin/admins', 'admins'],
+  'cai-dat': ['/api/settings/logo', null],
 };
 
 const STATS_DAYS = [7, 14, 30, 90];
@@ -1224,6 +1229,149 @@ function AdminsTab({ items, currentUserId, onReload, setError }) {
   );
 }
 
+function SettingsTab({ setError }) {
+  const [liveLogo, setLiveLogo] = useState(() => getLogoUrl());
+  const [src, setSrc] = useState('');
+  const [crop, setCrop] = useState({ unit: '%', x: 5, y: 20, width: 90, height: 60 });
+  const [completedCrop, setCompletedCrop] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const imgRef = useRef(null);
+
+  useEffect(() => subscribeLogo(setLiveLogo), []);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setNotice('');
+    const reader = new FileReader();
+    reader.onload = () => setSrc(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
+  const getCroppedBlob = async () => {
+    const image = imgRef.current;
+    if (!image || !completedCrop?.width || !completedCrop?.height) return null;
+    const scaleX = image.naturalWidth / image.width;
+    const scaleY = image.naturalHeight / image.height;
+    const canvas = document.createElement('canvas');
+    const targetH = 168;
+    const ratio = completedCrop.width / completedCrop.height;
+    canvas.width = Math.round(targetH * ratio);
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(
+      image,
+      completedCrop.x * scaleX,
+      completedCrop.y * scaleY,
+      completedCrop.width * scaleX,
+      completedCrop.height * scaleY,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  };
+
+  const handleConfirm = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const blob = await getCroppedBlob();
+      if (!blob) {
+        setError('Vui lòng chọn vùng cắt ảnh trước khi chốt.');
+        return;
+      }
+      const file = new File([blob], 'site-logo.png', { type: 'image/png' });
+      const uploaded = await uploadImages([file]);
+      const url = uploaded?.urls?.[0];
+      if (!url) throw new Error('Tải ảnh logo thất bại.');
+      const res = await api('/api/admin/settings/logo', { method: 'PUT', body: { logoUrl: url } });
+      setLogoUrl(res?.logoUrl || url);
+      setSrc('');
+      setNotice('Đã cập nhật logo trên thanh tiêu đề.');
+    } catch (err) {
+      setError(err.message || 'Không thể cập nhật logo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api('/api/admin/settings/logo', { method: 'PUT', body: { logoUrl: '' } });
+      setLogoUrl('');
+      setSrc('');
+      setNotice('Đã hoàn tác về logo mặc định.');
+    } catch (err) {
+      setError(err.message || 'Không thể hoàn tác logo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="panel" style={{ display: 'grid', gap: '16px' }}>
+      <div>
+        <h2 style={{ margin: '0 0 6px', fontSize: '1.1rem' }}>Logo thanh tiêu đề (Header)</h2>
+        <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
+          Kích thước hiển thị chuẩn trên header: cao 42px, rộng tối đa 170px (tỉ lệ ~170:42).
+        </p>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ padding: '10px 16px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--cream)' }}>
+          <img
+            src={liveLogo || DEFAULT_LOGO_URL}
+            alt="Logo hiện tại"
+            style={{ height: '42px', width: 'auto', maxWidth: '170px', objectFit: 'contain', display: 'block' }}
+          />
+        </div>
+        <label className="btn btn--small" style={{ cursor: 'pointer' }}>
+          Chọn ảnh mới
+          <input type="file" accept="image/*" onChange={handleFileChange} hidden />
+        </label>
+        {liveLogo && (
+          <button type="button" className="btn btn--small" disabled={busy} onClick={handleReset}>
+            Hoàn tác về mặc định
+          </button>
+        )}
+      </div>
+
+      {notice && <p style={{ margin: 0, color: 'var(--forest, #2d6a4f)', fontWeight: 500 }}>{notice}</p>}
+
+      {src && (
+        <div style={{ display: 'grid', gap: '12px' }}>
+          <div style={{ maxWidth: '520px' }}>
+            <ReactCrop
+              crop={crop}
+              onChange={(_, percentCrop) => setCrop(percentCrop)}
+              onComplete={(c) => setCompletedCrop(c)}
+              aspect={170 / 42}
+            >
+              <img ref={imgRef} src={src} alt="Cắt logo" style={{ maxWidth: '100%', maxHeight: '320px' }} />
+            </ReactCrop>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={handleConfirm}>
+              {busy ? 'Đang lưu...' : 'Chốt & áp dụng logo'}
+            </button>
+            <button type="button" className="btn btn--small" disabled={busy} onClick={() => setSrc('')}>
+              Hủy
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, authReady, openModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1388,6 +1536,8 @@ export default function Admin() {
           <BooksTab items={items} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
         ) : tab === 'quan-tri-vien' && loaded.tab === tab ? (
           <AdminsTab items={items} currentUserId={user.id} onReload={() => setReloadTick((n) => n + 1)} setError={setError} />
+        ) : tab === 'cai-dat' ? (
+          <SettingsTab setError={setError} />
         ) : waitingTab && items.length === 0 ? (
           <p className="muted">Đang tải danh sách...</p>
         ) : items.length === 0 ? (

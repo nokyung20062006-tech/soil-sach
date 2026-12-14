@@ -47,6 +47,18 @@ app.route('/api/sync', syncRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/demo', demoRoutes);
 
+app.get('/api/settings/logo', async (c) => {
+  if (!c.env?.DB) return c.json({ logoUrl: '' });
+  try {
+    const row = await c.env.DB
+      .prepare("SELECT value FROM site_settings WHERE key = 'logo_url' LIMIT 1")
+      .first();
+    return c.json({ logoUrl: row?.value || '' });
+  } catch {
+    return c.json({ logoUrl: '' });
+  }
+});
+
 app.notFound((c) => jsonError(c, 404, 'Không tìm thấy đường dẫn API.'));
 
 app.onError((err, c) => {
